@@ -132,22 +132,31 @@ function freshFix(){return new Promise(res=>{
 });}
 
 /* ---------- target picking (snaps to walkable OpenStreetMap nodes) ---------- */
-async function snap(p){
-  const q=`[out:json][timeout:10];way(around:120,${p.lat},${p.lng})[highway~"^(footway|pedestrian|residential|living_street|path|tertiary|unclassified|cycleway)$"][access!~"private|no"];node(w)(around:120,${p.lat},${p.lng});out;`;
-  const c=new AbortController();const to=setTimeout(()=>c.abort(),12000);
-  try{
-    const r=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q),{signal:c.signal});
-    const j=await r.json();let best=null,bd=1e9;
-    for(const n of j.elements||[]){const d=dist(p,{lat:n.lat,lng:n.lon});if(d<bd){bd=d;best={lat:n.lat,lng:n.lon};}}
-    return best;
-  }finally{clearTimeout(to);}
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+async function overpass(q){
+  let last;
+  for(const url of OVERPASS){
+    const c=new AbortController();const to=setTimeout(()=>c.abort(),15000);
+    try{
+      const r=await fetch(url,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:c.signal});
+      if(!r.ok)throw new Error('server replied '+r.status);
+      return await r.json();
+    }catch(e){last=e.name==='AbortError'?new Error('timed out'):e;}
+    finally{clearTimeout(to);}
+  }
+  throw new Error('Could not get walkable-path data from OpenStreetMap ('+last.message+'). Try again in a minute.');
 }
 async function pickTarget(s,D){
-  for(let i=0;i<8;i++){
-    try{
-      const n=await snap(dest(s,Math.random()*2*Math.PI,D));
-      if(n){const d=dist(s,n);if(d>D*.8&&d<D*1.2)return n;}
-    }catch(e){}
+  const cands=Array.from({length:10},()=>dest(s,Math.random()*2*Math.PI,D));
+  const F='[highway~"^(footway|pedestrian|residential|living_street|path|tertiary|unclassified|cycleway)$"][access!~"private|no"]';
+  const q='[out:json][timeout:25];('+cands.map(p=>`way(around:120,${p.lat},${p.lng})${F};`).join('')+');out geom;';
+  const j=await overpass(q);
+  const pts=[];
+  for(const w of j.elements||[])for(const g of w.geometry||[])if(g)pts.push({lat:g.lat,lng:g.lon});
+  for(const c of cands){
+    let best=null,bd=200;
+    for(const p of pts){const d=dist(c,p);if(d<bd){bd=d;best=p;}}
+    if(best){const d=dist(s,best);if(d>D*.75&&d<D*1.25)return best;}
   }
   return null;
 }
@@ -170,7 +179,7 @@ async function begin(m){
     const s=await getFix();
     $('#busyMsg').textContent='Choosing a destination…';
     const t=await pickTarget(s,m);
-    if(!t)throw new Error('Could not find a walkable destination. Check your connection and try again.');
+    if(!t)throw new Error('No suitable destination turned up this time. Tap a distance to draw again.');
     const D=dist(s,t);
     S.active={start:{lat:s.lat,lng:s.lng},target:t,D,max:maxFor(D),limit:limitFor(D),startedAt:Date.now(),path:[s],last:s};
     save();enterGame();
