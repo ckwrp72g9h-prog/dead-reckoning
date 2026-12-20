@@ -59,6 +59,9 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .secondary{width:100%;padding:14px;border:2px solid var(--ink);border-radius:10px;background:none;font-weight:700;font-size:17px}
 .foot .primary,.foot .secondary{width:100%}
 .foot #homeBtn{margin-bottom:6px}
+.p-zone i{left:0;top:0;transform:translate(-50%,-50%);border:0;background:rgba(255,255,255,.8);color:var(--mag)}
+.dial .n{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-weight:800;font-size:14px}
+#keyTest{width:100%;height:220px;border:1px solid var(--line);border-radius:8px;margin-top:8px}
 .seg{display:flex;gap:8px;margin-bottom:16px}
 .seg button{flex:1;padding:10px 12px;border:2px solid var(--line);border-radius:10px;background:none;font-weight:700;text-align:left}
 .seg button span{display:block;font-weight:400;font-size:12px;color:var(--mute);margin-top:2px}
@@ -88,6 +91,8 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
     </div>
     <details><summary>Street View key</summary>
       <input id="key" placeholder="Paste Google API key" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <button class="quiet" id="testKey" type="button">Test the key</button>
+      <iframe id="keyTest" hidden title="Street View key test"></iframe>
       <p>Only needed for Staged mode. Stored on this phone.</p>
     </details>
     <p id="err"></p>
@@ -104,12 +109,12 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
 <section class="screen" id="game">
   <div class="top">
     <div id="clock">0:00</div>
-    <div class="meta"><b id="gMax"></b><br><span id="gDist"></span></div>
+    <div class="meta"><b id="gMax"></b><br><span id="gDist"></span><br><span id="gps">GPS: waiting</span></div>
   </div>
   <div class="map" id="gmap"></div>
   <div class="map dr" id="dr">
     <p id="drText"></p>
-    <div class="dial"><div class="needle" id="needle"></div></div>
+    <div class="dial"><span class="n" id="north">N</span><div class="needle" id="needle"></div></div>
     <div class="note" id="hdg"></div>
     <button class="quiet" id="compassBtn">Enable compass</button>
   </div>
@@ -245,9 +250,10 @@ function askCompass(){
 $('#compassBtn').onclick=askCompass;
 function updateDial(){
   const a=S.active;if(!a||!a.frozen)return;
-  if(heading==null){$('#hdg').textContent='Compass not active';return;}
-  $('#needle').style.transform='rotate('+(a.frozen.brg-heading)+'deg)';
-  $('#hdg').textContent='You face '+Math.round(heading)+'° '+pt(heading)+'. The needle points along the original bearing.';
+  const off=heading==null;
+  $('#north').hidden=!off;
+  $('#needle').style.transform='rotate('+(off?a.frozen.brg:a.frozen.brg-heading)+'deg)';
+  $('#hdg').textContent=off?'Compass is off, so the needle shows the bearing with north at the top.':'You face '+Math.round(heading)+'° '+pt(heading)+'. The needle points along the original bearing.';
 }
 
 /* ---------- game ---------- */
@@ -264,7 +270,8 @@ async function begin(m){
     const t=await pickTarget(s,m,S.mode==='staged');
     if(!t)throw new Error('No suitable destination turned up this time. Tap a distance to draw again.');
     const D=dist(s,t),par=parFor(D);
-    S.active={mode:S.mode,stage:1,zone:Math.max(80,Math.round(D*.2)),start:{lat:s.lat,lng:s.lng},target:t,D,max:maxFor(D),par,limit:par*2,startedAt:Date.now(),path:[s],last:s};
+    const zone=Math.max(80,Math.round(D*.2)),zc=S.mode==='staged'?dest(t,Math.random()*2*Math.PI,Math.random()*.6*zone):t;
+    S.active={mode:S.mode,stage:1,zone,zc,start:{lat:s.lat,lng:s.lng},target:t,D,max:maxFor(D),par,limit:par*2,startedAt:Date.now(),path:[s],last:s};
     save();enterGame();
   }catch(e){
     show('home');
@@ -272,7 +279,13 @@ async function begin(m){
   }
 }
 
-function fitStart(){const a=S.active;if(a&&gm)gm.fitBounds([[a.start.lat,a.start.lng],[a.target.lat,a.target.lng]],{padding:[60,60]});}
+function fitStart(){
+  const a=S.active;if(!a||!gm)return;
+  const area=a.mode==='staged'&&a.zc,c=area?a.zc:a.target;
+  const b=L.latLngBounds([[a.start.lat,a.start.lng]]);
+  b.extend(area?L.circle([c.lat,c.lng],{radius:a.zone}).getBounds():[c.lat,c.lng]);
+  gm.fitBounds(b,{padding:[40,40]});
+}
 function enterGame(){
   const a=S.active;show('game');
   $('#gMax').textContent=(a.home?'Walk home · ':'')+a.max+' pts max';
@@ -282,7 +295,10 @@ function enterGame(){
   if(a.stage===1){
     gm=mkMap('gmap');
     pin(a.start,'p-start','Start').addTo(gm);
-    pin(a.target,'p-target','Destination').addTo(gm);
+    if(a.mode==='staged'&&a.zc){
+      L.circle([a.zc.lat,a.zc.lng],{radius:a.zone,color:'#D4147A',weight:2,fillColor:'#D4147A',fillOpacity:.15,interactive:false}).addTo(gm);
+      pin(a.zc,'p-zone','Destination area').addTo(gm);
+    }else pin(a.target,'p-target','Destination').addTo(gm);
     fitStart();
   }
   startWatch();
@@ -299,16 +315,16 @@ function setStage(n){
   if(n>=2&&a.frozen)$('#drText').innerHTML=(a.home?'Walking home. There is no map.<br>When you set off, home was':'In the zone. The map is locked.<br>When you entered, the destination was')+' <b>'+Math.round(a.frozen.brg)+'° '+pt(a.frozen.brg)+'</b>, <b>'+Math.round(a.frozen.d)+' m</b> away. This reading will not update.';
   if(n===2){$('#compassBtn').hidden=compassOn;updateDial();}
   if(n===3){
-    $('#svNote').textContent='Within about '+SV_M+' m. This is the view from '+(a.home?'where you started':'the destination')+'. Find where it matches.';
+    $('#svNote').textContent='Within about '+SV_M+' m. This is the view from '+(a.home?'where you started':'the destination')+'. Find where it matches.'+(a.frozen?' Bearing at zone entry: '+Math.round(a.frozen.brg)+'° '+pt(a.frozen.brg)+'.':'');
     $('#sv').src=S.key?'https://www.google.com/maps/embed/v1/streetview?key='+encodeURIComponent(S.key)+'&location='+a.target.lat+','+a.target.lng+'&fov=100':'about:blank';
     if(!S.key)$('#svNote').textContent='Add your Google key on the home screen to see Street View.';
   }
 }
 function checkStage(){
   const a=S.active;if(!a||a.mode!=='staged')return;
-  if(a.last.acc>40||Date.now()-a.last.t>30000)return;
-  const d=dist(a.last,a.target);
-  if(a.stage===1&&d<=a.zone){a.frozen={brg:bearing(a.last,a.target),d};a.stage=2;save();setStage(2);}
+  if(a.last.acc>65||Date.now()-a.last.t>30000)return;
+  const d=dist(a.last,a.target),dz=dist(a.last,a.zc||a.target);
+  if(a.stage===1&&dz<=a.zone){a.frozen={brg:bearing(a.last,a.target),d};a.stage=2;save();setStage(2);}
   if(a.stage===2&&d<=SV_M){a.stage=3;save();setStage(3);}
 }
 
@@ -323,7 +339,7 @@ function startWatch(){
   stopWatch();
   if(!navigator.geolocation)return;
   watchId=navigator.geolocation.watchPosition(p=>{
-    const a=S.active;if(!a)return;const f=fix(p);if(f.acc>100)return;
+    const a=S.active;if(!a)return;const f=fix(p);$('#gps').textContent='GPS ±'+Math.round(f.acc)+' m';if(f.acc>100)return;
     a.last=f;const lp=a.path[a.path.length-1];
     if(dist(lp,f)>8||f.t-lp.t>15000)a.path.push(f);
     save();checkStage();
@@ -369,6 +385,7 @@ function showResult(r){
     L.polyline([[u.lat,u.lng],[v.lat,v.lng]],lost?{color:'#5E6B68',weight:3,dashArray:'2 8'}:{color:'#2F5D4C',weight:4}).addTo(rm);
   }
   L.polyline([[r.end.lat,r.end.lng],[r.target.lat,r.target.lng]],{color:'#D4147A',weight:2,dashArray:'6 6'}).addTo(rm);
+  if(r.mode==='staged'&&r.zc&&!r.home)L.circle([r.zc.lat,r.zc.lng],{radius:r.zone,color:'#D4147A',weight:1,fillColor:'#D4147A',fillOpacity:.1,interactive:false}).addTo(rm);
   pin(r.start,'p-start','Start').addTo(rm);
   pin(r.target,'p-target',r.home?'Home':'Destination').addTo(rm);
   pin(r.end,'p-end','You').addTo(rm);
@@ -408,6 +425,12 @@ async function beginHome(r){
   }
 }
 $('#homeBtn').onclick=()=>beginHome(lastResult);
+$('#testKey').onclick=()=>{
+  const k=$('#key').value.trim(),f=$('#keyTest');
+  if(!k){f.hidden=true;return;}
+  f.hidden=false;
+  f.src='https://www.google.com/maps/embed/v1/streetview?key='+encodeURIComponent(k)+'&location=-33.8975,151.1790&fov=100';
+};
 $('#again').onclick=()=>{renderHome();show('home');};
 
 /* ---------- boot ---------- */
