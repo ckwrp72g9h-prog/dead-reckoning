@@ -98,6 +98,7 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
     <p id="err"></p>
     <div id="tiers"></div>
     <div class="hist" id="hist" hidden></div>
+    <p class="note" id="build" style="margin-top:22px"></p>
   </div>
 </section>
 
@@ -149,6 +150,7 @@ const timeMult=(t,par,limit)=>t<=par?1:Math.max(.5,1-.5*(t-par)/(limit-par)); //
 const DECL=12.7;                           // magnetic declination for Sydney, degrees east
 const SV_M=50;                             // Street View unlocks inside this distance (staged mode)
 const KEY='deadreckoning.v1';
+const BUILD='5';
 
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -274,7 +276,7 @@ async function begin(m){
     S.active={mode:S.mode,stage:1,zone,zc,start:{lat:s.lat,lng:s.lng},target:t,D,max:maxFor(D),par,limit:par*2,startedAt:Date.now(),path:[s],last:s};
     save();enterGame();
   }catch(e){
-    show('home');
+    S.active=null;save();show('home');
     $('#err').textContent=e&&e.code===1?'Location is blocked. Go to Settings › Privacy › Location Services › Safari Websites and allow it.':(e.message||'Something went wrong.');
   }
 }
@@ -283,7 +285,7 @@ function fitStart(){
   const a=S.active;if(!a||!gm)return;
   const area=a.mode==='staged'&&a.zc,c=area?a.zc:a.target;
   const b=L.latLngBounds([[a.start.lat,a.start.lng]]);
-  b.extend(area?L.circle([c.lat,c.lng],{radius:a.zone}).getBounds():[c.lat,c.lng]);
+  if(area)[0,90,180,270].forEach(d=>b.extend(dest(c,rad(d),a.zone)));else b.extend([c.lat,c.lng]);
   gm.fitBounds(b,{padding:[40,40]});
 }
 function enterGame(){
@@ -398,6 +400,7 @@ function showResult(r){
 
 /* ---------- home ---------- */
 function renderHome(){
+  $('#build').textContent='Build '+BUILD;
   document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.mode===S.mode));
   $('#key').value=S.key||'';
   $('#tiers').innerHTML=TIERS.map(t=>`<button class="tier" data-m="${t.m}"><b>${t.name} · ${km(t.m)}</b><span>up to ${maxFor(t.m)} pts · par ${Math.round(parFor(t.m)/60)} min</span></button>`).join('');
@@ -437,8 +440,10 @@ $('#again').onclick=()=>{renderHome();show('home');};
 if(S.active&&!S.active.par)S.active=null; // discard a round saved by an older version
 renderHome();
 if(S.active){
-  if(Date.now()>S.active.startedAt+S.active.limit*1000)finish('timeout');
-  else enterGame();
+  try{
+    if(Date.now()>S.active.startedAt+S.active.limit*1000)finish('timeout');
+    else enterGame();
+  }catch(e){S.active=null;save();show('home');$('#err').textContent='Could not resume the saved round ('+e.message+'). It has been cleared.';}
 }
 </script>
 </body>
