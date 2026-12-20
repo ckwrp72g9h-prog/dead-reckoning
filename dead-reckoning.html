@@ -62,6 +62,16 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .p-zone i{left:0;top:0;transform:translate(-50%,-50%);border:0;background:rgba(255,255,255,.8);color:var(--mag)}
 .dial .n{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-weight:800;font-size:14px}
 #keyTest{width:100%;height:220px;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+#readout{display:flex;justify-content:center;align-items:center;min-height:110px}
+#dist{font-size:46px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.light{width:110px;height:110px;border-radius:50%;background:#ead3df;border:3px solid var(--mag)}
+.light.on{background:var(--mag);box-shadow:0 0 36px 12px rgba(212,20,122,.5)}
+.dr.compact{flex:none;flex-direction:row;justify-content:center;gap:0;padding:6px 20px}
+.dr.compact p,.dr.compact #hdg,.dr.compact #compassBtn,.dr.compact #guideBtn{display:none}
+.dr.compact .dial{transform:scale(.45);margin:-52px -40px}
+.dr.compact #readout{min-height:0}
+.dr.compact .light{transform:scale(.55);margin:-24px}
+.dr.compact #dist{font-size:32px}
 .seg{display:flex;gap:8px;margin-bottom:16px}
 .seg button{flex:1;padding:10px 12px;border:2px solid var(--line);border-radius:10px;background:none;font-weight:700;text-align:left}
 .seg button span{display:block;font-weight:400;font-size:12px;color:var(--mute);margin-top:2px}
@@ -88,6 +98,12 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
     <div class="seg" id="seg">
       <button data-mode="classic">Classic<span>Map the whole way</span></button>
       <button data-mode="staged">Staged<span>Map, then compass, then Street View</span></button>
+    </div>
+    <p class="note" style="text-align:left;margin:0 0 6px">Guidance in the zone and on the walk home:</p>
+    <div class="seg" id="guideSeg">
+      <button data-guide="number">Distance<span>Arrow and number</span></button>
+      <button data-guide="light">Light<span>Arrow and blinking light</span></button>
+      <button data-guide="frozen">Hard<span>Fixed bearing only</span></button>
     </div>
     <details><summary>Street View key</summary>
       <input id="key" placeholder="Paste Google API key" autocapitalize="off" autocorrect="off" spellcheck="false">
@@ -116,8 +132,10 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
   <div class="map dr" id="dr">
     <p id="drText"></p>
     <div class="dial"><span class="n" id="north">N</span><div class="needle" id="needle"></div></div>
+    <div id="readout"><div id="dist"></div><div class="light" id="light" hidden></div></div>
     <div class="note" id="hdg"></div>
     <button class="quiet" id="compassBtn">Enable compass</button>
+    <button class="quiet" id="guideBtn"></button>
   </div>
   <div class="map sv" id="svBox">
     <div class="note" id="svNote"></div>
@@ -150,7 +168,7 @@ const timeMult=(t,par,limit)=>t<=par?1:Math.max(.5,1-.5*(t-par)/(limit-par)); //
 const DECL=12.7;                           // magnetic declination for Sydney, degrees east
 const SV_M=50;                             // Street View unlocks inside this distance (staged mode)
 const KEY='deadreckoning.v1';
-const BUILD='5';
+const BUILD='6';
 
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -164,7 +182,7 @@ function show(id){document.querySelectorAll('.screen').forEach(e=>e.classList.to
 
 let S={active:null,history:[]};
 try{S=JSON.parse(localStorage.getItem(KEY))||S;}catch(e){}
-S.mode=S.mode||'classic';S.key=S.key||'';S.history=S.history||[];
+S.mode=S.mode||'classic';S.guide=S.guide||'number';S.key=S.key||'';S.history=S.history||[];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
 
 /* ---------- location ---------- */
@@ -250,12 +268,38 @@ function askCompass(){
   listenCompass();
 }
 $('#compassBtn').onclick=askCompass;
+const GUIDES=['number','light','frozen'];
+const GUIDE_NAME={number:'Distance number',light:'Blinking light',frozen:'Hard, fixed bearing'};
+let blinkTimer=null,curDist=null;
+function liveTarget(){const a=S.active;return a&&a.last?{brg:bearing(a.last,a.target),d:dist(a.last,a.target),fresh:Date.now()-a.last.t<15000}:null;}
 function updateDial(){
-  const a=S.active;if(!a||!a.frozen)return;
+  const a=S.active;if(!a||a.stage<2)return;
+  const live=S.guide!=='frozen',lt=live?liveTarget():null;
+  const brg=live?(lt&&lt.brg):(a.frozen&&a.frozen.brg);
+  if(brg==null)return;
   const off=heading==null;
   $('#north').hidden=!off;
-  $('#needle').style.transform='rotate('+(off?a.frozen.brg:a.frozen.brg-heading)+'deg)';
-  $('#hdg').textContent=off?'Compass is off, so the needle shows the bearing with north at the top.':'You face '+Math.round(heading)+'° '+pt(heading)+'. The needle points along the original bearing.';
+  $('#needle').style.transform='rotate('+(off?brg:brg-heading)+'deg)';
+  $('#hdg').textContent=off?'Compass is off, so the needle is drawn with north at the top.':'You face '+Math.round(heading)+'° '+pt(heading)+'.';
+}
+function updateReadout(){
+  const a=S.active;if(!a||a.stage<2)return;
+  if(S.guide==='frozen'){updateDial();return;}
+  const lt=liveTarget();
+  curDist=lt&&lt.fresh?lt.d:null;
+  $('#dist').hidden=S.guide!=='number';
+  $('#light').hidden=S.guide!=='light';
+  if(S.guide==='number')$('#dist').textContent=curDist==null?'…':(curDist<15?'under 15 m':(Math.round(curDist/5)*5)+' m');
+  updateDial();
+}
+function restartBlink(){clearTimeout(blinkTimer);blinkLoop();}
+function blinkLoop(){          // slow when far, faster when close, solid inside about 12 m
+  const a=S.active,el=$('#light');
+  if(!a||a.stage<2||S.guide!=='light'){el.classList.remove('on');return;}
+  if(curDist!=null&&curDist<=12){el.classList.add('on');blinkTimer=setTimeout(blinkLoop,400);return;}
+  const far=Math.max(120,a.zone),t=curDist==null?1:Math.min(1,Math.max(0,(curDist-12)/(far-12)));
+  el.classList.add('on');setTimeout(()=>el.classList.remove('on'),110);
+  blinkTimer=setTimeout(blinkLoop,350+t*1450);
 }
 
 /* ---------- game ---------- */
@@ -309,17 +353,24 @@ function enterGame(){
 $('#resetView').onclick=fitStart;
 
 function setStage(n){
-  const a=S.active;
+  const a=S.active,live=S.guide!=='frozen';
   $('#gmap').style.display=n===1?'block':'none';
-  $('#dr').style.display=n===2?'flex':'none';
+  $('#dr').style.display=(n===2||(n===3&&live))?'flex':'none';
+  $('#dr').classList.toggle('compact',n===3);
   $('#svBox').style.display=n===3?'flex':'none';
   $('#resetView').hidden=n!==1;
-  if(n>=2&&a.frozen)$('#drText').innerHTML=(a.home?'Walking home. There is no map.<br>When you set off, home was':'In the zone. The map is locked.<br>When you entered, the destination was')+' <b>'+Math.round(a.frozen.brg)+'° '+pt(a.frozen.brg)+'</b>, <b>'+Math.round(a.frozen.d)+' m</b> away. This reading will not update.';
-  if(n===2){$('#compassBtn').hidden=compassOn;updateDial();}
+  if(n>=2){
+    const f=a.frozen||{brg:0,d:0};
+    $('#drText').innerHTML=(a.home?'Walking home. There is no map.':'In the zone. The map is locked.')+'<br>'+(live?'The arrow points at the destination.':'When you '+(a.home?'set off, home was':'entered, the destination was')+' <b>'+Math.round(f.brg)+'° '+pt(f.brg)+'</b>, <b>'+Math.round(f.d)+' m</b> away. This reading will not update.');
+    $('#readout').style.display=live?'flex':'none';
+    $('#compassBtn').hidden=compassOn;
+    $('#guideBtn').textContent='Display: '+GUIDE_NAME[S.guide]+' (tap to change)';
+    updateReadout();restartBlink();
+  }
   if(n===3){
-    $('#svNote').textContent='Within about '+SV_M+' m. This is the view from '+(a.home?'where you started':'the destination')+'. Find where it matches.'+(a.frozen?' Bearing at zone entry: '+Math.round(a.frozen.brg)+'° '+pt(a.frozen.brg)+'.':'');
-    $('#sv').src=S.key?'https://www.google.com/maps/embed/v1/streetview?key='+encodeURIComponent(S.key)+'&location='+a.target.lat+','+a.target.lng+'&fov=100':'about:blank';
-    if(!S.key)$('#svNote').textContent='Add your Google key on the home screen to see Street View.';
+    $('#svNote').textContent=S.key?'Within about '+SV_M+' m. This is the view from '+(a.home?'where you started':'the destination')+'. Find where it matches.'+(a.frozen&&!live?' Bearing at zone entry: '+Math.round(a.frozen.brg)+'° '+pt(a.frozen.brg)+'.':''):'Add your Google key on the home screen to see Street View.';
+    const url=S.key?'https://www.google.com/maps/embed/v1/streetview?key='+encodeURIComponent(S.key)+'&location='+a.target.lat+','+a.target.lng+'&fov=100':'about:blank';
+    if($('#sv').getAttribute('src')!==url)$('#sv').setAttribute('src',url);
   }
 }
 function checkStage(){
@@ -344,7 +395,7 @@ function startWatch(){
     const a=S.active;if(!a)return;const f=fix(p);$('#gps').textContent='GPS ±'+Math.round(f.acc)+' m';if(f.acc>100)return;
     a.last=f;const lp=a.path[a.path.length-1];
     if(dist(lp,f)>8||f.t-lp.t>15000)a.path.push(f);
-    save();checkStage();
+    save();checkStage();updateReadout();
   },()=>{},{enableHighAccuracy:true,maximumAge:0});
 }
 function stopWatch(){if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}}
@@ -402,6 +453,7 @@ function showResult(r){
 function renderHome(){
   $('#build').textContent='Build '+BUILD;
   document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.mode===S.mode));
+  document.querySelectorAll('#guideSeg button').forEach(b=>b.classList.toggle('on',b.dataset.guide===S.guide));
   $('#key').value=S.key||'';
   $('#tiers').innerHTML=TIERS.map(t=>`<button class="tier" data-m="${t.m}"><b>${t.name} · ${km(t.m)}</b><span>up to ${maxFor(t.m)} pts · par ${Math.round(parFor(t.m)/60)} min</span></button>`).join('');
   document.querySelectorAll('.tier').forEach(b=>b.onclick=()=>begin(+b.dataset.m));
@@ -428,6 +480,8 @@ async function beginHome(r){
   }
 }
 $('#homeBtn').onclick=()=>beginHome(lastResult);
+$('#guideSeg').onclick=e=>{const b=e.target.closest('button');if(b){S.guide=b.dataset.guide;save();renderHome();}};
+$('#guideBtn').onclick=()=>{S.guide=GUIDES[(GUIDES.indexOf(S.guide)+1)%GUIDES.length];save();if(S.active)setStage(S.active.stage);};
 $('#testKey').onclick=()=>{
   const k=$('#key').value.trim(),f=$('#keyTest');
   if(!k){f.hidden=true;return;}
