@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="Dead Reckoning">
 <meta name="theme-color" content="#F4F5F0">
 <title>Dead Reckoning</title>
+<meta name="description" content="A walking navigation game: reach a hidden destination using only a map, a compass and your sense of direction.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{--paper:#F4F5F0;--ink:#1D2A2A;--green:#2F5D4C;--mag:#D4147A;--line:#CBD1C8;--mute:#5E6B68}
@@ -25,7 +26,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .tier:active span{color:var(--line)}
 .primary{width:100%;padding:16px;border:0;border-radius:10px;background:var(--mag);color:#fff;font-weight:700;font-size:18px}
 .primary:active{opacity:.85}
-.quiet{border:0;background:none;color:var(--green);font-weight:600;padding:8px}
+.quiet{border:0;background:none;color:var(--green);font-weight:600;padding:12px 8px}
 #err{color:var(--mag);font-weight:600;margin:0 0 14px;min-height:0}
 .hist{margin-top:26px;border-top:1px solid var(--line);padding-top:14px}
 .hist h2{font-size:15px;font-weight:700;margin-bottom:6px}
@@ -68,7 +69,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .light.on{background:var(--mag);box-shadow:0 0 36px 12px rgba(212,20,122,.5)}
 .dr.compact{flex:none;flex-direction:row;justify-content:center;gap:0;padding:6px 20px}
 .dr.compact p,.dr.compact #hdg,.dr.compact #compassBtn,.dr.compact #guideBtn{display:none}
-.dr.compact .dial{transform:scale(.45);margin:-52px -40px}
+.dr.compact .dial{display:none}
 .dr.compact #readout{min-height:0}
 .dr.compact .light{transform:scale(.55);margin:-24px}
 .dr.compact #dist{font-size:32px}
@@ -87,6 +88,7 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
 .sv{display:none;flex-direction:column}
 .sv .note{padding:8px 20px}
 .sv iframe{flex:1;border:0;width:100%}
+#svPano{flex:1;min-height:0;display:none}
 </style>
 </head>
 <body>
@@ -105,13 +107,18 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
       <button data-guide="light">Light<span>Arrow and blinking light</span></button>
       <button data-guide="frozen">Hard<span>Fixed bearing only</span></button>
     </div>
+    <p class="note" style="text-align:left;margin:0 0 6px">Street names on the map:</p>
+    <div class="seg" id="labelSeg">
+      <button data-labels="1">On<span>Standard map</span></button>
+      <button data-labels="0">Off<span>No street names</span></button>
+    </div>
     <details><summary>Street View key</summary>
       <input id="key" placeholder="Paste Google API key" autocapitalize="off" autocorrect="off" spellcheck="false">
       <button class="quiet" id="testKey" type="button">Test the key</button>
       <iframe id="keyTest" hidden title="Street View key test"></iframe>
       <p>Only needed for Staged mode. Stored on this phone.</p>
     </details>
-    <p id="err"></p>
+    <p id="err" role="alert"></p>
     <div id="tiers"></div>
     <div class="hist" id="hist" hidden></div>
     <p class="note" id="build" style="margin-top:22px"></p>
@@ -139,11 +146,14 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
   </div>
   <div class="map sv" id="svBox">
     <div class="note" id="svNote"></div>
+    <button class="quiet" id="lockBtn" hidden></button>
+    <div id="svPano"></div>
     <iframe id="sv" title="Street View of the destination" allowfullscreen referrerpolicy="origin-when-cross-origin"></iframe>
   </div>
   <div class="foot">
     <button class="primary" id="logBtn">Log my position</button>
     <button class="quiet" id="resetView">Reset map view</button>
+    <button class="quiet" id="quitBtn">Abandon round</button>
     <div class="note">You can lock your phone while you walk. Open it to check, and tap Log when you arrive.</div>
   </div>
 </section>
@@ -159,16 +169,95 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
-/* ---------- config ---------- */
+/* =====================================================================
+   DEAD RECKONING (Build 9): handoff notes
+   =====================================================================
+   WHAT IT IS
+   A single-file web app (no build step) for iPhone Safari. The game picks a
+   hidden destination near you; you walk to it with limited navigation help and
+   are scored on how close you finish and how long you took.
+
+   RUNNING / HOSTING
+   Must be served over HTTPS (iOS blocks geolocation otherwise); currently on
+   GitHub Pages. To deploy: replace the file in the repository, wait a minute,
+   then reload (add ?v=N to the address to bypass Safari's cache). The "Build N"
+   label at the bottom of the home screen shows which copy is running.
+
+   MODES
+   Classic    Map shows the exact destination for the whole walk.
+   Staged     Stage 1: map shows a destination circle (the zone).
+              Stage 2 (inside the zone): map locks; arrow plus a distance number
+              or a blinking light ("Hard" = frozen bearing only, no live arrow).
+              Stage 3 (within 50 m): Street View of the destination, locked to the
+              phone's compass.
+   Walk home  Offered after any round. Destination is where that round started.
+              Begins at stage 2 (no map).
+   Stage changes are evaluated on each GPS fix, so the phone can be locked while
+   walking: the stage updates when it is next opened and a good fix arrives.
+
+   SCORING (values in the config block below)
+   points = max - error x (max / distance), where max = distance / 5.
+   Error of 25 m or less earns full marks. The result is multiplied by a time
+   factor: 1.0 up to par time, falling linearly to 0.5 at 2x par, when the round
+   also ends. Being faster than par earns nothing extra.
+
+   STATE
+   localStorage key "deadreckoning.v1" holds {active, history[], mode, guide, key, labels}.
+   active = {mode, stage 1-3, zone, zc, start, target, D, max, par, limit,
+   startedAt, path[], last, frozen?, home?}. Only the newest history entry keeps
+   its GPS path (older trails are dropped to protect storage).
+
+   EXTERNAL SERVICES
+   Leaflet 1.9.4 (cdnjs) with OpenStreetMap tiles: the maps. With the home-screen
+   "Street names" toggle off, CARTO light_nolabels tiles are used instead (this
+   removes all map text, not just street names). The setting applies from the next
+   round's map; it does not affect Street View.
+   Overpass API mirrors: walkable-path data used to choose destinations.
+   Google Maps Platform, one API key restricted in Google Cloud Console to the
+   HTTP referrer https://<user>.github.io/* and to these APIs:
+     Maps Embed API          fallback Street View and the "Test the key" button
+     Maps JavaScript API     compass-locked Street View (one panorama per round;
+                             Google lists 5,000 free per month)
+     Street View Static API  optional; metadata check that a destination has
+                             coverage (listed as unlimited and free)
+   The key is visible in the page source by design; the referrer restriction is
+   what protects it.
+
+   KNOWN LIMITATIONS
+   - iOS pauses GPS while the screen is locked, so there is no continuous track.
+   - Compass heading is magnetic plus DECL (Sydney only, drifts slowly). iPhone
+     readings are best with the phone held upright.
+   - Scoring uses straight-line distance and ignores barriers such as rail lines.
+   - OpenStreetMap's tile servers are for light use; heavy use needs another
+     tile provider.
+   - No cheat protection: another map app still works.
+   - Leaflet is loaded without a subresource-integrity hash.
+
+   MANUAL TEST CHECKLIST
+   Classic round to full marks; staged round through all three stages; walk home;
+   lock the phone mid-round and reopen; abandon a round; reload mid-round (it
+   resumes); staged mode with a wrong key (the key test shows Google's error).
+   ===================================================================== */
+/* ---------- config (all tuning values live here) ---------- */
 const TIERS=[{m:500,name:'Short'},{m:1000,name:'Medium'},{m:2000,name:'Long'}];
-const ARRIVE_M=25;                         // inside this = full marks
-const maxFor=D=>Math.round(D/5);           // 1 point per 5 m of straight-line distance
-const parFor=D=>Math.max(120,Math.round(D*1.3/1.2/60)*60);   // par time in seconds: walking pace over a bendy route
+const ARRIVE_M=25;                 // finishing inside this distance earns full marks
+const maxFor=D=>Math.round(D/5);   // max points: 1 per 5 m of straight-line distance
+const parFor=D=>Math.max(120,Math.round(D*1.3/1.2/60)*60); // par seconds: 1.3x detour at 1.2 m/s
+const LIMIT_FACTOR=2;              // round ends at par x this; time factor falls to 0.5 by then
 const timeMult=(t,par,limit)=>t<=par?1:Math.max(.5,1-.5*(t-par)/(limit-par)); // no bonus for being fast
-const DECL=12.7;                           // magnetic declination for Sydney, degrees east
-const SV_M=50;                             // Street View unlocks inside this distance (staged mode)
+const ZONE_FRAC=.2, ZONE_MIN_M=100; // staged mode: zone radius is 20% of the distance, at least 100 m
+const ZONE_OFFSET_FRAC=.4;         // the true target sits up to 40% of the radius from the circle centre,
+                                   // so entering the circle always leaves you more than SV_M (+10 m margin) away
+const SV_M=50;                     // Street View unlocks inside this distance (staged mode, walk home)
+const FIX_OK_ACC_M=65;             // a fix must be this accurate to change stage
+const FIX_MAX_ACC_M=100;           // fixes worse than this are ignored entirely
+const FIX_STALE_MS=30000;          // stage changes ignore fixes older than this
+const LIVE_STALE_MS=15000;         // the live distance shows "..." if the fix is older than this
+const GAP_MS=60000;                // a pause in tracking longer than this is drawn dotted on the result map
+const BLINK_FAST_MS=350, BLINK_SLOW_MS=1800, BLINK_SOLID_M=12; // metal-detector light (kept under about 3 flashes a second)
+const DECL=12.7;                   // magnetic declination for Sydney, degrees east (drifts slowly)
 const KEY='deadreckoning.v1';
-const BUILD='6';
+const BUILD='9';
 
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -182,19 +271,16 @@ function show(id){document.querySelectorAll('.screen').forEach(e=>e.classList.to
 
 let S={active:null,history:[]};
 try{S=JSON.parse(localStorage.getItem(KEY))||S;}catch(e){}
-S.mode=S.mode||'classic';S.guide=S.guide||'number';S.key=S.key||'';S.history=S.history||[];
+S.labels=S.labels!==false;S.mode=S.mode||'classic';S.guide=S.guide||'number';S.key=S.key||'';S.history=S.history||[];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
 
 /* ---------- location ---------- */
 function getFix(){return new Promise((res,rej)=>{
   if(!navigator.geolocation)return rej(new Error('This browser has no location support.'));
-  let best=null,done=false;const t0=Date.now();
-  const end=(f,e)=>{if(done)return;done=true;navigator.geolocation.clearWatch(id);f?res(f):rej(e);};
-  const id=navigator.geolocation.watchPosition(p=>{const f=fix(p);if(!best||f.acc<best.acc)best=f;if(best.acc<=25||Date.now()-t0>12000)end(best);},e=>end(best,e),{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+  let best=null,done=false,id=null;const t0=Date.now();
+  const end=(f,e)=>{if(done)return;done=true;if(id!==null)navigator.geolocation.clearWatch(id);f?res(f):rej(e);};
+  id=navigator.geolocation.watchPosition(p=>{const f=fix(p);if(!best||f.acc<best.acc)best=f;if(best.acc<=25||Date.now()-t0>12000)end(best);},e=>end(best,e),{enableHighAccuracy:true,maximumAge:0,timeout:15000});
   setTimeout(()=>end(best,new Error('No GPS fix. Move somewhere with a clearer sky view and try again.')),15000);
-});}
-function freshFix(){return new Promise(res=>{
-  navigator.geolocation.getCurrentPosition(p=>res(fix(p)),()=>res(null),{enableHighAccuracy:true,maximumAge:0,timeout:5000});
 });}
 
 /* ---------- target picking (snaps to walkable OpenStreetMap nodes) ---------- */
@@ -223,25 +309,28 @@ async function hasPano(p){
   }catch(e){return true;} // cannot check: accept
 }
 async function pickTarget(s,D,staged){
-  const cands=Array.from({length:10},()=>dest(s,Math.random()*2*Math.PI,D));
   const F='[highway~"^(footway|pedestrian|residential|living_street|path|tertiary|unclassified|cycleway)$"][access!~"private|no"]';
-  const q='[out:json][timeout:25];('+cands.map(p=>`way(around:120,${p.lat},${p.lng})${F};`).join('')+');out geom;';
-  const j=await overpass(q);
-  const pts=[],ok=[];
-  for(const w of j.elements||[])for(const g of w.geometry||[])if(g)pts.push({lat:g.lat,lng:g.lon});
-  for(const c of cands){
-    let best=null,bd=200;
-    for(const p of pts){const d=dist(c,p);if(d<bd){bd=d;best=p;}}
-    if(best){const d=dist(s,best);if(d>D*.75&&d<D*1.25)ok.push(best);}
+  for(let attempt=0;attempt<2;attempt++){      // one automatic redraw before giving up
+    const cands=Array.from({length:10},()=>dest(s,Math.random()*2*Math.PI,D));
+    const q='[out:json][timeout:25];('+cands.map(p=>`way(around:120,${p.lat},${p.lng})${F};`).join('')+');out geom;';
+    const j=await overpass(q);
+    const pts=[],ok=[];
+    for(const w of j.elements||[])for(const g of w.geometry||[])if(g)pts.push({lat:g.lat,lng:g.lon});
+    for(const c of cands){
+      let best=null,bd=200;
+      for(const p of pts){const d=dist(c,p);if(d<bd){bd=d;best=p;}}
+      if(best){const d=dist(s,best);if(d>D*.75&&d<D*1.25)ok.push(best);}
+    }
+    for(const p of ok){if(!staged||await hasPano(p))return p;}
   }
-  for(const p of ok){if(!staged||await hasPano(p))return p;}
   return null;
 }
 
 /* ---------- maps ---------- */
 function mkMap(id){
   const m=L.map(id,{zoomControl:false,attributionControl:true});
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+  if(S.labels)L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+  else L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(m);
   return m;
 }
 const pin=(p,cls,label)=>L.marker([p.lat,p.lng],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="pin ${cls}">${label?`<i>${label}</i>`:''}</div>`})});
@@ -251,14 +340,14 @@ let gm=null,rm=null;
 const PTS=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
 const pt=d=>PTS[Math.round(d/22.5)%16];
 function bearing(a,b){const y=Math.sin(rad(b.lng-a.lng))*Math.cos(rad(b.lat)),x=Math.cos(rad(a.lat))*Math.sin(rad(b.lat))-Math.sin(rad(a.lat))*Math.cos(rad(b.lat))*Math.cos(rad(b.lng-a.lng));return(Math.atan2(y,x)*180/Math.PI+360)%360;}
-let heading=null,compassOn=false;
+let heading=null,compassOn=false,lastBeta=null,pano=null,panoOK=false,panoFor=null,lockOn=true,smooth=null,mapsReady=null;
 function listenCompass(){
-  if(compassOn)return;compassOn=true;$('#compassBtn').hidden=true;
+  if(compassOn)return;compassOn=true;$('#compassBtn').hidden=true;renderLock();
   window.addEventListener('deviceorientation',e=>{
     let h=e.webkitCompassHeading;
     if(h==null&&e.absolute&&e.alpha!=null)h=360-e.alpha;
     if(h==null)return;
-    heading=(h+DECL+360)%360;updateDial();
+    heading=(h+DECL+360)%360;lastBeta=e.beta;updateDial();syncPano();
   });
 }
 function askCompass(){
@@ -271,7 +360,7 @@ $('#compassBtn').onclick=askCompass;
 const GUIDES=['number','light','frozen'];
 const GUIDE_NAME={number:'Distance number',light:'Blinking light',frozen:'Hard, fixed bearing'};
 let blinkTimer=null,curDist=null;
-function liveTarget(){const a=S.active;return a&&a.last?{brg:bearing(a.last,a.target),d:dist(a.last,a.target),fresh:Date.now()-a.last.t<15000}:null;}
+function liveTarget(){const a=S.active;return a&&a.last?{brg:bearing(a.last,a.target),d:dist(a.last,a.target),fresh:Date.now()-a.last.t<LIVE_STALE_MS}:null;}
 function updateDial(){
   const a=S.active;if(!a||a.stage<2)return;
   const live=S.guide!=='frozen',lt=live?liveTarget():null;
@@ -296,14 +385,64 @@ function restartBlink(){clearTimeout(blinkTimer);blinkLoop();}
 function blinkLoop(){          // slow when far, faster when close, solid inside about 12 m
   const a=S.active,el=$('#light');
   if(!a||a.stage<2||S.guide!=='light'){el.classList.remove('on');return;}
-  if(curDist!=null&&curDist<=12){el.classList.add('on');blinkTimer=setTimeout(blinkLoop,400);return;}
-  const far=Math.max(120,a.zone),t=curDist==null?1:Math.min(1,Math.max(0,(curDist-12)/(far-12)));
+  if(curDist!=null&&curDist<=BLINK_SOLID_M){el.classList.add('on');blinkTimer=setTimeout(blinkLoop,400);return;}
+  const far=Math.max(120,a.zone),t=curDist==null?1:Math.min(1,Math.max(0,(curDist-BLINK_SOLID_M)/(far-BLINK_SOLID_M)));
   el.classList.add('on');setTimeout(()=>el.classList.remove('on'),110);
-  blinkTimer=setTimeout(blinkLoop,350+t*1450);
+  blinkTimer=setTimeout(blinkLoop,BLINK_FAST_MS+t*(BLINK_SLOW_MS-BLINK_FAST_MS));
 }
 
+/* ---------- Street View that follows the compass (Maps JavaScript API) ---------- */
+const embedSrc=(key,p)=>'https://www.google.com/maps/embed/v1/streetview?key='+encodeURIComponent(key)+'&location='+p.lat+','+p.lng+'&fov=100';
+function loadMaps(){
+  if(mapsReady)return mapsReady;
+  mapsReady=new Promise((res,rej)=>{
+    window.gm_authFailure=()=>useEmbed('(Standard view: the Maps JavaScript API is not enabled for your key.)');
+    window.__mapsInit=()=>res();
+    const sc=document.createElement('script');
+    sc.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(S.key)+'&callback=__mapsInit&loading=async';
+    sc.onerror=()=>rej(new Error('load failed'));
+    document.head.appendChild(sc);
+    setTimeout(()=>rej(new Error('timed out')),12000);
+  });
+  mapsReady.catch(()=>{mapsReady=null;});
+  return mapsReady;
+}
+function useEmbed(note){
+  const a=S.active;if(!a||!S.key)return;
+  panoOK=false;$('#svPano').style.display='none';
+  $('#sv').style.display='block';$('#sv').setAttribute('src',embedSrc(S.key,a.target));
+  if(note)$('#svNote').textContent+=' '+note;
+  renderLock();
+}
+async function showPano(a){
+  try{
+    await loadMaps();
+    const lib=google.maps.importLibrary?await google.maps.importLibrary('streetView'):google.maps;
+    const r=await new lib.StreetViewService().getPanorama({location:{lat:a.target.lat,lng:a.target.lng},radius:60,source:'outdoor'});
+    $('#sv').style.display='none';$('#svPano').style.display='block';
+    pano=new lib.StreetViewPanorama($('#svPano'),{
+      pano:r.data.location.pano,pov:{heading:heading||0,pitch:0},
+      disableDefaultUI:true,clickToGo:false,linksControl:false,addressControl:false,
+      fullscreenControl:false,motionTracking:false,motionTrackingControl:false,zoomControl:false,panControl:false
+    });
+    panoOK=true;smooth=null;syncPano();renderLock();
+  }catch(e){useEmbed('(Standard view, no compass lock: '+(e&&e.message?e.message:'Maps JavaScript API unavailable')+'. Enable the Maps JavaScript API for your key.)');}
+}
+function syncPano(){
+  if(!pano||!panoOK||!lockOn||heading==null)return;
+  if(smooth==null)smooth=heading;
+  smooth=(smooth+(((heading-smooth+540)%360)-180)*.3+360)%360;
+  const pitch=lastBeta==null?0:Math.max(-85,Math.min(85,lastBeta-90));
+  pano.setPov({heading:smooth,pitch});
+}
+function renderLock(){
+  const b=$('#lockBtn');b.hidden=!panoOK;
+  b.textContent=!compassOn?'Enable compass so the view follows you':'Compass lock: '+(lockOn?'on':'off')+' (tap to change)';
+}
+$('#lockBtn').onclick=()=>{if(!compassOn){askCompass();return;}lockOn=!lockOn;renderLock();};
+
 /* ---------- game ---------- */
-let watchId=null,timer=null,wake=null,finishing=false;
+let watchId=null,timer=null,finishing=false;
 
 async function begin(m){
   const key=$('#key').value.trim();S.key=key;save();$('#err').textContent='';
@@ -316,8 +455,8 @@ async function begin(m){
     const t=await pickTarget(s,m,S.mode==='staged');
     if(!t)throw new Error('No suitable destination turned up this time. Tap a distance to draw again.');
     const D=dist(s,t),par=parFor(D);
-    const zone=Math.max(80,Math.round(D*.2)),zc=S.mode==='staged'?dest(t,Math.random()*2*Math.PI,Math.random()*.6*zone):t;
-    S.active={mode:S.mode,stage:1,zone,zc,start:{lat:s.lat,lng:s.lng},target:t,D,max:maxFor(D),par,limit:par*2,startedAt:Date.now(),path:[s],last:s};
+    const zone=Math.max(ZONE_MIN_M,Math.round(D*ZONE_FRAC)),zc=S.mode==='staged'?dest(t,Math.random()*2*Math.PI,Math.random()*ZONE_OFFSET_FRAC*zone):t;
+    S.active={mode:S.mode,stage:1,zone,zc,start:{lat:s.lat,lng:s.lng},target:t,D,max:maxFor(D),par,limit:par*LIMIT_FACTOR,startedAt:Date.now(),path:[s],last:s};
     save();enterGame();
   }catch(e){
     S.active=null;save();show('home');
@@ -334,18 +473,22 @@ function fitStart(){
 }
 function enterGame(){
   const a=S.active;show('game');
+  panoFor=null;pano=null;panoOK=false;smooth=null;
+  $('#svPano').innerHTML='';$('#svPano').style.display='none';$('#sv').style.display='block';$('#sv').removeAttribute('src');
   $('#gMax').textContent=(a.home?'Walk home · ':'')+a.max+' pts max';
   $('#gDist').textContent=km(a.D)+' · par '+fmt(a.par);
   setStage(a.stage);
   if(gm){gm.remove();gm=null;}
   if(a.stage===1){
-    gm=mkMap('gmap');
-    pin(a.start,'p-start','Start').addTo(gm);
-    if(a.mode==='staged'&&a.zc){
-      L.circle([a.zc.lat,a.zc.lng],{radius:a.zone,color:'#D4147A',weight:2,fillColor:'#D4147A',fillOpacity:.15,interactive:false}).addTo(gm);
-      pin(a.zc,'p-zone','Destination area').addTo(gm);
-    }else pin(a.target,'p-target','Destination').addTo(gm);
-    fitStart();
+    try{
+      gm=mkMap('gmap');
+      pin(a.start,'p-start','Start').addTo(gm);
+      if(a.mode==='staged'&&a.zc){
+        L.circle([a.zc.lat,a.zc.lng],{radius:a.zone,color:'#D4147A',weight:2,fillColor:'#D4147A',fillOpacity:.15,interactive:false}).addTo(gm);
+        pin(a.zc,'p-zone','Destination area').addTo(gm);
+      }else pin(a.target,'p-target','Destination').addTo(gm);
+      fitStart();
+    }catch(e){gm=null;$('#gmap').textContent='The map could not load ('+e.message+'). Check your connection and reload.';}
   }
   startWatch();
   clearInterval(timer);timer=setInterval(tick,500);tick();checkStage();
@@ -368,16 +511,18 @@ function setStage(n){
     updateReadout();restartBlink();
   }
   if(n===3){
-    $('#svNote').textContent=S.key?'Within about '+SV_M+' m. This is the view from '+(a.home?'where you started':'the destination')+'. Find where it matches.'+(a.frozen&&!live?' Bearing at zone entry: '+Math.round(a.frozen.brg)+'° '+pt(a.frozen.brg)+'.':''):'Add your Google key on the home screen to see Street View.';
-    const url=S.key?'https://www.google.com/maps/embed/v1/streetview?key='+encodeURIComponent(S.key)+'&location='+a.target.lat+','+a.target.lng+'&fov=100':'about:blank';
-    if($('#sv').getAttribute('src')!==url)$('#sv').setAttribute('src',url);
+    const where=a.home?'where you started':'the destination';
+    $('#svNote').textContent=S.key?'Within about '+SV_M+' m. This is the view from '+where+'. Find where it matches.'+(a.frozen&&!live?' Bearing at zone entry: '+Math.round(a.frozen.brg)+'° '+pt(a.frozen.brg)+'.':''):'Add your Google key on the home screen to see Street View.';
+    if(S.key&&panoFor!==a.startedAt){panoFor=a.startedAt;showPano(a);}
+    renderLock();
   }
 }
+
 function checkStage(){
   const a=S.active;if(!a||a.mode!=='staged')return;
-  if(a.last.acc>65||Date.now()-a.last.t>30000)return;
+  if(a.last.acc>FIX_OK_ACC_M||Date.now()-a.last.t>FIX_STALE_MS)return;
   const d=dist(a.last,a.target),dz=dist(a.last,a.zc||a.target);
-  if(a.stage===1&&dz<=a.zone){a.frozen={brg:bearing(a.last,a.target),d};a.stage=2;save();setStage(2);}
+  if(a.stage===1&&dz<=a.zone){a.frozen={brg:bearing(a.last,a.target),d};a.stage=2;save();setStage(2);return;} // return: stage 2 always shows for at least one fix
   if(a.stage===2&&d<=SV_M){a.stage=3;save();setStage(3);}
 }
 
@@ -392,7 +537,7 @@ function startWatch(){
   stopWatch();
   if(!navigator.geolocation)return;
   watchId=navigator.geolocation.watchPosition(p=>{
-    const a=S.active;if(!a)return;const f=fix(p);$('#gps').textContent='GPS ±'+Math.round(f.acc)+' m';if(f.acc>100)return;
+    const a=S.active;if(!a)return;const f=fix(p);$('#gps').textContent='GPS ±'+Math.round(f.acc)+' m';if(f.acc>FIX_MAX_ACC_M)return;
     a.last=f;const lp=a.path[a.path.length-1];
     if(dist(lp,f)>8||f.t-lp.t>15000)a.path.push(f);
     save();checkStage();updateReadout();
@@ -417,7 +562,9 @@ async function finish(reason){
   const base=E<=ARRIVE_M?a.max:Math.max(0,a.max-E*a.max/a.D);
   const mult=timeMult(used,a.par,a.limit);
   const r={...a,end:a.last,E,used,mult,score:Math.round(base*mult),reason,finishedAt:Date.now()};
-  S.history.unshift(r);S.history=S.history.slice(0,50);S.active=null;save();
+  S.history.unshift(r);S.history=S.history.slice(0,50);
+  S.history.slice(1).forEach(x=>{delete x.path;}); // trails are bulky; only the latest result map needs one
+  S.active=null;save();
   finishing=false;showResult(r);
 }
 
@@ -428,21 +575,24 @@ function showResult(r){
   $('#homeBtn').hidden=!!r.home||dh<60;$('#homeBtn').textContent='Walk home · '+km(dh)+' away';
   $('#again').className=$('#homeBtn').hidden?'primary':'secondary';
   $('#rScore').textContent=r.score;$('#rMax').textContent='of '+r.max;
-  if(rm){rm.remove();rm=null;}
-  rm=mkMap('rmap');
-  const pts=r.path.map(p=>[p.lat,p.lng]);
-  let gap=0;
+  let gap=0;const segs=[];
   for(let i=1;i<r.path.length;i++){
-    const u=r.path[i-1],v=r.path[i],lost=(v.t-u.t)>60000&&dist(u,v)>40;
+    const u=r.path[i-1],v=r.path[i],lost=(v.t-u.t)>GAP_MS&&dist(u,v)>40;
     if(lost)gap+=(v.t-u.t)/1000;
-    L.polyline([[u.lat,u.lng],[v.lat,v.lng]],lost?{color:'#5E6B68',weight:3,dashArray:'2 8'}:{color:'#2F5D4C',weight:4}).addTo(rm);
+    segs.push({u,v,lost});
   }
-  L.polyline([[r.end.lat,r.end.lng],[r.target.lat,r.target.lng]],{color:'#D4147A',weight:2,dashArray:'6 6'}).addTo(rm);
-  if(r.mode==='staged'&&r.zc&&!r.home)L.circle([r.zc.lat,r.zc.lng],{radius:r.zone,color:'#D4147A',weight:1,fillColor:'#D4147A',fillOpacity:.1,interactive:false}).addTo(rm);
-  pin(r.start,'p-start','Start').addTo(rm);
-  pin(r.target,'p-target',r.home?'Home':'Destination').addTo(rm);
-  pin(r.end,'p-end','You').addTo(rm);
-  rm.fitBounds(L.latLngBounds([[r.start.lat,r.start.lng],[r.target.lat,r.target.lng],[r.end.lat,r.end.lng],...pts]),{padding:[50,50]});
+  if(rm){rm.remove();rm=null;}
+  try{
+    rm=mkMap('rmap');
+    const pts=r.path.map(p=>[p.lat,p.lng]);
+    segs.forEach(({u,v,lost})=>L.polyline([[u.lat,u.lng],[v.lat,v.lng]],lost?{color:'#5E6B68',weight:3,dashArray:'2 8'}:{color:'#2F5D4C',weight:4}).addTo(rm));
+    L.polyline([[r.end.lat,r.end.lng],[r.target.lat,r.target.lng]],{color:'#D4147A',weight:2,dashArray:'6 6'}).addTo(rm);
+    if(r.mode==='staged'&&r.zc&&!r.home)L.circle([r.zc.lat,r.zc.lng],{radius:r.zone,color:'#D4147A',weight:1,fillColor:'#D4147A',fillOpacity:.1,interactive:false}).addTo(rm);
+    pin(r.start,'p-start','Start').addTo(rm);
+    pin(r.target,'p-target',r.home?'Home':'Destination').addTo(rm);
+    pin(r.end,'p-end','You').addTo(rm);
+    rm.fitBounds(L.latLngBounds([[r.start.lat,r.start.lng],[r.target.lat,r.target.lng],[r.end.lat,r.end.lng],...pts]),{padding:[50,50]});
+  }catch(e){rm=null;$('#rmap').textContent='The map could not load, but your score is saved.';}
   $('#rLine').innerHTML=(r.E<=ARRIVE_M?'<b>You arrived.</b> ':(r.reason==='timeout'?'<b>Time ran out.</b> ':''))
     +'Finished <b>'+km(r.E)+'</b> from '+(r.home?'home':'the destination')+' in '+fmt(r.used)
     +(r.mult<1?' (par '+fmt(r.par)+', time factor ×'+r.mult.toFixed(2)+')':'')+'.'
@@ -454,6 +604,7 @@ function renderHome(){
   $('#build').textContent='Build '+BUILD;
   document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.mode===S.mode));
   document.querySelectorAll('#guideSeg button').forEach(b=>b.classList.toggle('on',b.dataset.guide===S.guide));
+  document.querySelectorAll('#labelSeg button').forEach(b=>b.classList.toggle('on',(b.dataset.labels==='1')===S.labels));
   $('#key').value=S.key||'';
   $('#tiers').innerHTML=TIERS.map(t=>`<button class="tier" data-m="${t.m}"><b>${t.name} · ${km(t.m)}</b><span>up to ${maxFor(t.m)} pts · par ${Math.round(parFor(t.m)/60)} min</span></button>`).join('');
   document.querySelectorAll('.tier').forEach(b=>b.onclick=()=>begin(+b.dataset.m));
@@ -472,7 +623,7 @@ async function beginHome(r){
     const s=await getFix(),t=r.start,D=dist(s,t);
     if(D<60)throw new Error('You are already within 60 m of where you started.');
     const par=parFor(D);
-    S.active={mode:'staged',home:true,stage:2,frozen:{brg:bearing(s,t),d:D},zone:D,start:{lat:s.lat,lng:s.lng},target:{lat:t.lat,lng:t.lng},D,max:maxFor(D),par,limit:par*2,startedAt:Date.now(),path:[s],last:s};
+    S.active={mode:'staged',home:true,stage:2,frozen:{brg:bearing(s,t),d:D},zone:D,start:{lat:s.lat,lng:s.lng},target:{lat:t.lat,lng:t.lng},D,max:maxFor(D),par,limit:par*LIMIT_FACTOR,startedAt:Date.now(),path:[s],last:s};
     save();enterGame();
   }catch(e){
     show('result');
@@ -480,13 +631,20 @@ async function beginHome(r){
   }
 }
 $('#homeBtn').onclick=()=>beginHome(lastResult);
+$('#labelSeg').onclick=e=>{const b=e.target.closest('button');if(b){S.labels=b.dataset.labels==='1';save();renderHome();}};
 $('#guideSeg').onclick=e=>{const b=e.target.closest('button');if(b){S.guide=b.dataset.guide;save();renderHome();}};
 $('#guideBtn').onclick=()=>{S.guide=GUIDES[(GUIDES.indexOf(S.guide)+1)%GUIDES.length];save();if(S.active)setStage(S.active.stage);};
+$('#key').oninput=e=>{S.key=e.target.value.trim();save();};
+$('#quitBtn').onclick=()=>{
+  if(!confirm('Abandon this round? It will not be scored.'))return;
+  clearInterval(timer);clearTimeout(blinkTimer);stopWatch();
+  S.active=null;save();renderHome();show('home');
+};
 $('#testKey').onclick=()=>{
   const k=$('#key').value.trim(),f=$('#keyTest');
   if(!k){f.hidden=true;return;}
   f.hidden=false;
-  f.src='https://www.google.com/maps/embed/v1/streetview?key='+encodeURIComponent(k)+'&location=-33.8975,151.1790&fov=100';
+  f.src=embedSrc(k,{lat:-33.8975,lng:151.179}); // King St, Newtown
 };
 $('#again').onclick=()=>{renderHome();show('home');};
 
