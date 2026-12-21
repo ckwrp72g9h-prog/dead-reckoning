@@ -62,7 +62,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .foot #homeBtn{margin-bottom:6px}
 .p-zone i{left:0;top:0;transform:translate(-50%,-50%);border:0;background:rgba(255,255,255,.8);color:var(--mag)}
 .dial .n{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-weight:800;font-size:14px}
-#keyTest{width:100%;height:220px;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+#keyTest,#keyTestPano{width:100%;height:220px;border:1px solid var(--line);border-radius:8px;margin-top:8px}
 #readout{display:flex;justify-content:center;align-items:center;min-height:110px}
 #dist{font-size:46px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .light{width:110px;height:110px;border-radius:50%;background:#ead3df;border:3px solid var(--mag)}
@@ -112,11 +112,18 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
       <button data-labels="1">On<span>Standard map</span></button>
       <button data-labels="0">Off<span>No street names</span></button>
     </div>
+    <p class="note" id="labelNote" style="text-align:left;margin:-6px 0 8px" hidden>Street names stay on until a CARTO key is added below.</p>
+    <details><summary>CARTO map key (for street names off)</summary>
+      <input id="cartoKey" placeholder="Paste CARTO basemaps key" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <p>Free, no account: get one at carto.com/basemaps/apikey. Stored on this phone.</p>
+    </details>
     <details><summary>Street View key</summary>
       <input id="key" placeholder="Paste Google API key" autocapitalize="off" autocorrect="off" spellcheck="false">
       <button class="quiet" id="testKey" type="button">Test the key</button>
+      <div id="keyTestPano" hidden></div>
       <iframe id="keyTest" hidden title="Street View key test"></iframe>
-      <p>Only needed for Staged mode. Stored on this phone.</p>
+      <p id="keyTestMsg"></p>
+      <p>Only needed for Staged mode. Stored on this phone. The test shows the same compass-locked view the game uses.</p>
     </details>
     <p id="err" role="alert"></p>
     <div id="tiers"></div>
@@ -170,7 +177,7 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 /* =====================================================================
-   DEAD RECKONING (Build 9): handoff notes
+   DEAD RECKONING (Build 11): handoff notes
    =====================================================================
    WHAT IT IS
    A single-file web app (no build step) for iPhone Safari. The game picks a
@@ -202,14 +209,16 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
    also ends. Being faster than par earns nothing extra.
 
    STATE
-   localStorage key "deadreckoning.v1" holds {active, history[], mode, guide, key, labels}.
+   localStorage key "deadreckoning.v1" holds {active, history[], mode, guide, key, labels, cartoKey}.
    active = {mode, stage 1-3, zone, zc, start, target, D, max, par, limit,
    startedAt, path[], last, frozen?, home?}. Only the newest history entry keeps
    its GPS path (older trails are dropped to protect storage).
 
    EXTERNAL SERVICES
    Leaflet 1.9.4 (cdnjs) with OpenStreetMap tiles: the maps. With the home-screen
-   "Street names" toggle off, CARTO light_nolabels tiles are used instead (this
+   "Street names" toggle off and a CARTO key entered, CARTO light_nolabels tiles are
+   used instead (CARTO now requires a free key; keyless tiles show an "API KEY
+   REQUIRED" watermark, so without a key the map stays on OSM). (this
    removes all map text, not just street names). The setting applies from the next
    round's map; it does not affect Street View.
    Overpass API mirrors: walkable-path data used to choose destinations.
@@ -257,7 +266,7 @@ const GAP_MS=60000;                // a pause in tracking longer than this is dr
 const BLINK_FAST_MS=350, BLINK_SLOW_MS=1800, BLINK_SOLID_M=12; // metal-detector light (kept under about 3 flashes a second)
 const DECL=12.7;                   // magnetic declination for Sydney, degrees east (drifts slowly)
 const KEY='deadreckoning.v1';
-const BUILD='9';
+const BUILD='11';
 
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -271,7 +280,7 @@ function show(id){document.querySelectorAll('.screen').forEach(e=>e.classList.to
 
 let S={active:null,history:[]};
 try{S=JSON.parse(localStorage.getItem(KEY))||S;}catch(e){}
-S.labels=S.labels!==false;S.mode=S.mode||'classic';S.guide=S.guide||'number';S.key=S.key||'';S.history=S.history||[];
+S.labels=S.labels!==false;S.mode=S.mode||'classic';S.guide=S.guide||'number';S.key=S.key||'';S.cartoKey=S.cartoKey||'';S.history=S.history||[];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
 
 /* ---------- location ---------- */
@@ -329,8 +338,8 @@ async function pickTarget(s,D,staged){
 /* ---------- maps ---------- */
 function mkMap(id){
   const m=L.map(id,{zoomControl:false,attributionControl:true});
-  if(S.labels)L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
-  else L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(m);
+  if(S.labels||!S.cartoKey)L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+  else L.tileLayer('https://basemaps.cartocdn.com/rastertiles/light_nolabels/{z}/{x}/{y}.png?key='+encodeURIComponent(S.cartoKey),{maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(m);
   return m;
 }
 const pin=(p,cls,label)=>L.marker([p.lat,p.lng],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="pin ${cls}">${label?`<i>${label}</i>`:''}</div>`})});
@@ -340,14 +349,14 @@ let gm=null,rm=null;
 const PTS=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
 const pt=d=>PTS[Math.round(d/22.5)%16];
 function bearing(a,b){const y=Math.sin(rad(b.lng-a.lng))*Math.cos(rad(b.lat)),x=Math.cos(rad(a.lat))*Math.sin(rad(b.lat))-Math.sin(rad(a.lat))*Math.cos(rad(b.lat))*Math.cos(rad(b.lng-a.lng));return(Math.atan2(y,x)*180/Math.PI+360)%360;}
-let heading=null,compassOn=false,lastBeta=null,pano=null,panoOK=false,panoFor=null,lockOn=true,smooth=null,mapsReady=null;
+let heading=null,compassOn=false,lastBeta=null,pano=null,panoOK=false,panoFor=null,lockOn=true,smooth=null,mapsReady=null,mapsKey=null,tpano=null,tsmooth=null,testOn=false;
 function listenCompass(){
   if(compassOn)return;compassOn=true;$('#compassBtn').hidden=true;renderLock();
   window.addEventListener('deviceorientation',e=>{
     let h=e.webkitCompassHeading;
     if(h==null&&e.absolute&&e.alpha!=null)h=360-e.alpha;
     if(h==null)return;
-    heading=(h+DECL+360)%360;lastBeta=e.beta;updateDial();syncPano();
+    heading=(h+DECL+360)%360;lastBeta=e.beta;updateDial();syncPano();syncTest();
   });
 }
 function askCompass(){
@@ -396,7 +405,8 @@ const embedSrc=(key,p)=>'https://www.google.com/maps/embed/v1/streetview?key='+e
 function loadMaps(){
   if(mapsReady)return mapsReady;
   mapsReady=new Promise((res,rej)=>{
-    window.gm_authFailure=()=>useEmbed('(Standard view: the Maps JavaScript API is not enabled for your key.)');
+    mapsKey=S.key;
+    window.gm_authFailure=()=>{useEmbed('(Standard view: the Maps JavaScript API is not enabled for your key.)');if(testOn)testFallback('The Maps JavaScript API is not enabled for this key.');};
     window.__mapsInit=()=>res();
     const sc=document.createElement('script');
     sc.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(S.key)+'&callback=__mapsInit&loading=async';
@@ -605,6 +615,8 @@ function renderHome(){
   document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.mode===S.mode));
   document.querySelectorAll('#guideSeg button').forEach(b=>b.classList.toggle('on',b.dataset.guide===S.guide));
   document.querySelectorAll('#labelSeg button').forEach(b=>b.classList.toggle('on',(b.dataset.labels==='1')===S.labels));
+  $('#cartoKey').value=S.cartoKey||'';
+  $('#labelNote').hidden=!(!S.labels&&!S.cartoKey);
   $('#key').value=S.key||'';
   $('#tiers').innerHTML=TIERS.map(t=>`<button class="tier" data-m="${t.m}"><b>${t.name} · ${km(t.m)}</b><span>up to ${maxFor(t.m)} pts · par ${Math.round(parFor(t.m)/60)} min</span></button>`).join('');
   document.querySelectorAll('.tier').forEach(b=>b.onclick=()=>begin(+b.dataset.m));
@@ -634,17 +646,49 @@ $('#homeBtn').onclick=()=>beginHome(lastResult);
 $('#labelSeg').onclick=e=>{const b=e.target.closest('button');if(b){S.labels=b.dataset.labels==='1';save();renderHome();}};
 $('#guideSeg').onclick=e=>{const b=e.target.closest('button');if(b){S.guide=b.dataset.guide;save();renderHome();}};
 $('#guideBtn').onclick=()=>{S.guide=GUIDES[(GUIDES.indexOf(S.guide)+1)%GUIDES.length];save();if(S.active)setStage(S.active.stage);};
+$('#cartoKey').oninput=e=>{S.cartoKey=e.target.value.trim();save();$('#labelNote').hidden=!(!S.labels&&!S.cartoKey);};
 $('#key').oninput=e=>{S.key=e.target.value.trim();save();};
 $('#quitBtn').onclick=()=>{
   if(!confirm('Abandon this round? It will not be scored.'))return;
   clearInterval(timer);clearTimeout(blinkTimer);stopWatch();
   S.active=null;save();renderHome();show('home');
 };
-$('#testKey').onclick=()=>{
-  const k=$('#key').value.trim(),f=$('#keyTest');
-  if(!k){f.hidden=true;return;}
-  f.hidden=false;
-  f.src=embedSrc(k,{lat:-33.8975,lng:151.179}); // King St, Newtown
+const TEST_LOC={lat:-33.8975,lng:151.179}; // King St, Newtown
+function testFallback(why){
+  const f=$('#keyTest');$('#keyTestPano').hidden=true;tpano=null;
+  f.hidden=false;f.src=embedSrc($('#key').value.trim(),TEST_LOC);
+  $('#keyTestMsg').textContent='Standard view only, no compass lock. '+why;
+}
+function syncTest(){
+  if(!tpano||heading==null)return;
+  if(tsmooth==null)tsmooth=heading;
+  tsmooth=(tsmooth+(((heading-tsmooth+540)%360)-180)*.3+360)%360;
+  tpano.setPov({heading:tsmooth,pitch:lastBeta==null?0:Math.max(-85,Math.min(85,lastBeta-90))});
+  $('#keyTestMsg').textContent='Compass lock working. You face '+Math.round(heading)+'° '+pt(heading)+'. Turn and tilt the phone: the view should follow.';
+}
+$('#testKey').onclick=async()=>{
+  const k=$('#key').value.trim(),f=$('#keyTest'),box=$('#keyTestPano'),msg=$('#keyTestMsg');
+  f.hidden=true;box.hidden=true;tpano=null;tsmooth=null;msg.textContent='';
+  if(!k)return;
+  testOn=true;
+  const perm=askCompass();                 // must start from the tap (iOS motion permission)
+  S.key=k;save();
+  if(mapsKey&&mapsKey!==k){testFallback('Reload the page to test a different key.');return;}
+  msg.textContent='Loading Street View…';
+  try{
+    await Promise.resolve(perm);
+    await loadMaps();
+    const lib=google.maps.importLibrary?await google.maps.importLibrary('streetView'):google.maps;
+    const r=await new lib.StreetViewService().getPanorama({location:TEST_LOC,radius:60,source:'outdoor'});
+    box.hidden=false;
+    tpano=new lib.StreetViewPanorama(box,{
+      pano:r.data.location.pano,pov:{heading:heading||0,pitch:0},
+      disableDefaultUI:true,clickToGo:false,linksControl:false,addressControl:false,
+      fullscreenControl:false,motionTracking:false,motionTrackingControl:false,zoomControl:false,panControl:false
+    });
+    msg.textContent=compassOn?(heading==null?'Street View works. Waiting for compass data…':''):'Street View works, but the compass is off. Allow motion access to test the lock.';
+    syncTest();
+  }catch(e){testFallback((e&&e.message?e.message:'Maps JavaScript API unavailable')+'. Enable the Maps JavaScript API for your key.');}
 };
 $('#again').onclick=()=>{renderHome();show('home');};
 
