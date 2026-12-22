@@ -44,6 +44,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .foot{padding:12px 20px 14px;display:flex;flex-direction:column;gap:4px;align-items:center}
 .note{font-size:13px;color:var(--mute);text-align:center}
 .note a{color:var(--green)}#keyApiMsg{color:var(--mag)}
+.p-done{width:18px;height:18px;border-radius:50%;background:#1E8E3E;border:3px solid #fff}
 .pin{position:absolute;transform:translate(-50%,-50%)}
 .pin i{position:absolute;left:16px;top:-9px;font:700 12px/1 -apple-system,sans-serif;font-style:normal;background:#fff;border:1px solid var(--ink);border-radius:4px;padding:3px 5px;white-space:nowrap}
 .p-start{width:0;height:0;border-left:12px solid transparent;border-right:12px solid transparent;border-bottom:21px solid var(--mag);transform:translate(-50%,-60%)}
@@ -100,8 +101,10 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
 .lab{margin:18px 0 6px;font-weight:700}
 .step{display:flex;align-items:center;flex:none}
 .step button{width:40px;height:40px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:20px}
-.step input{width:54px;border:0;background:none;font:inherit;text-align:center}
-.step small{width:26px;color:var(--mute)}
+.step input{width:5.5em;border:0;padding:0 4px;background:none;color:inherit;font:inherit;text-align:center;appearance:textfield;-moz-appearance:textfield}
+.step input::-webkit-inner-spin-button,.step input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.row>span{flex:1;min-width:0}
+.step small{width:34px;padding-left:4px;color:var(--mute)}
 .sw{width:52px;height:32px;flex:none;border:0;border-radius:16px;background:var(--line);position:relative}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff}
 .sw[aria-checked=true]{background:var(--mag)}.sw[aria-checked=true]::after{left:23px}
@@ -131,7 +134,7 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
 <button class="sum" id="setupOpen" type="button"></button>
 <p id="err" role="alert"></p><div id="tiers"></div>
 <div class="hist" id="hist" hidden></div>
-<details><summary>How to play</summary><p>Walk to the destination without seeing where you are. You score more the closer you finish, and less if you are slower than par. You can lock your phone while you walk.</p></details>
+<details><summary>How to play</summary><p>Walk to the destination without seeing where you are. You score more the closer you finish, less if you are slower than par, and a bonus if you beat it. You can lock your phone while you walk. Take a break stops the clock at no cost; return to the same spot to carry on.</p></details>
 <p class="note">Paths © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p><p class="note" id="build"></p>
 </div></section>
 
@@ -161,7 +164,7 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
     <div id="clock">0:00</div>
     <div class="meta"><b id="gMax"></b><br><span id="gDist"></span><br><span id="gps">GPS: waiting</span></div>
   </div>
-  <div class="note" id="detStat" role="status"></div><div class="map" id="gmap"></div>
+  <div class="note" id="detStat" role="status"></div><button class="quiet" id="skipBtn" type="button" hidden>Skip remaining detours</button><div class="map" id="gmap"></div>
   <div class="map dr" id="dr">
     <p id="drText"></p>
     <div class="dial"><span class="n" id="north">N</span><div class="needle" id="needle"></div></div>
@@ -178,17 +181,31 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
   </div>
   <div class="foot">
     <button class="primary" id="logBtn">Log my position</button>
-    <button class="quiet" id="resetView">Reset map view</button>
+    <button class="secondary" id="brkBtn" type="button">Take a break</button>
+    <div id="rot"><button class="quiet" id="northBtn" type="button">North up</button> <button class="quiet" id="followBtn" type="button">Follow compass: off</button></div><button class="quiet" id="resetView">Reset map view</button>
     <button class="quiet" id="quitBtn">Abandon round</button>
     <div class="note" id="legNote" hidden></div>
     <div class="note" id="lockNote"></div><p class="note">Paths © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p>
   </div>
 </section>
 
+<section class="screen" id="brk"><div class="pad">
+  <h1>On a break</h1><p class="sub">The clock is stopped at <b id="bClock"></b>. Return to your break circle to carry on.</p>
+  <p id="bWhere" role="status" style="font-size:28px;font-weight:700;margin-bottom:6px"></p><p class="note" id="bAcc" style="margin-bottom:24px"></p>
+  <button class="primary" id="bResume" type="button">Resume</button><button class="quiet" id="bEnd" type="button">End journey</button>
+</div></section>
+
+<section class="screen" id="trip">
+  <div class="score"><p id="tHead"></p></div>
+  <div class="map" id="tmap"></div>
+  <div class="pad hist" id="tLegs" style="max-height:35vh;overflow:auto;flex:none"></div>
+  <div class="foot"><button class="secondary" id="tBack">Back</button><p class="note">Paths © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p></div>
+</section>
+
 <section class="screen" id="result">
   <div class="score">
     <div class="big"><span id="rScore"></span> <small id="rMax"></small></div>
-    <p id="rLine"></p>
+    <p id="rLine"></p><p id="rDet"></p>
   </div>
   <div class="map" id="rmap"></div>
   <div class="foot"><button class="primary" id="nextBtn">Next leg · choose a direction</button><button class="primary" id="homeBtn">Walk home</button><button class="secondary" id="again">Play again</button><p class="note">Paths © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p></div>
@@ -196,7 +213,7 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
 
 <script>
 /* =====================================================================
-   DEAD RECKONING (Build 18): handoff notes
+   DEAD RECKONING (Build 23): handoff notes
    =====================================================================
    WHAT IT IS
    A single-file web app (no build step) for iPhone Safari. The game picks a
@@ -292,13 +309,16 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
 /* ---------- config (all tuning values live here) ---------- */
 // Gameplay values a future settings panel can change (read at time of use).
 const CFG={
+  lineM:10,perfectM:10,perfectBonus:.1,
+  parMult:.9, timeBonus:.1, bothBonus:.25, // par tightening; bonus for under par; for perfect and under par (not added to the others)
+  // Street View: line across the road, each way
   arriveM:25,                      // full marks within this distance
   zoneFrac:.2, zoneMinM:100,       // zone radius: share of leg distance, with a minimum
   zoneOffsetFrac:.4,               // how far the target can sit from the zone centre
   walkMps:1.2, climbM:7,            // walking speed; extra metres of effort per metre climbed
   limitFactor:2, latePenalty:.5, mPerPt:5, t1:500, t2:1000, t3:2000,
   detourN:2, detourR:40, detourOff:.2, detourCost:.2,
-  svM:50,                          // Street View unlocks inside this distance
+  svM:50, breakM:20,                          // Street View unlocks inside this distance
   panoM:40,                        // a destination may move this far to sit on Street View imagery
   homeArriveM:30, homeAccM:30,     // walk home finishes itself: distance and GPS accuracy needed
   lightRedM:150, lightGreenM:75,   // light: red beyond the first, green inside the second, else orange
@@ -306,9 +326,9 @@ const CFG={
 };
 const TIERS=[{m:500,name:'Short'},{m:1000,name:'Medium'},{m:2000,name:'Long'}];
 const maxFor=D=>Math.round(D/CFG.mPerPt);   // max points: 1 per 5 m of straight-line distance
-const parFor=D=>Math.max(120,Math.round(D*1.3/CFG.walkMps/60)*60); // par seconds: 1.3x detour at 1.2 m/s
+const parFor=D=>Math.round(Math.max(120,Math.round(D*1.3/CFG.walkMps/60)*60)*CFG.parMult); // par seconds: 1.3x detour at 1.2 m/s
 const LIMIT_FACTOR=2;              // round ends at par x this; time factor falls to 0.5 by then
-const timeMult=(t,par,limit)=>t<=par?1:Math.max(1-CFG.latePenalty,1-CFG.latePenalty*(t-par)/(limit-par)); // no bonus for being fast
+const timeMult=(t,par,limit)=>t<=par?1:Math.max(1-CFG.latePenalty,1-CFG.latePenalty*(t-par)/(limit-par)); // bonuses for being under par are added in finish()
 const WEDGE_HALF_DEG=45;           // journey legs: each direction option is a 90 degree wedge (axis plus or minus this)
 const ORIGIN_MIN_M=100;            // within this of the origin, "closer" and "around" have no meaning
 const CORR_MIN_M=150;              // ground within this distance of the walked trail counts as explored
@@ -322,7 +342,7 @@ const LIVE_STALE_MS=15000;         // the live distance shows "..." if the fix i
 const GAP_MS=60000;                // a pause in tracking longer than this is drawn dotted on the result map
 const DECL=12.7;                   // magnetic declination for Sydney, degrees east (drifts slowly)
 const KEY='deadreckoning.v1';
-const BUILD='18';
+const BUILD='23';
 
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -403,6 +423,15 @@ async function overpass(q){
   throw new Error('OpenStreetMap data servers failed. '+errs.join(' | '));
 }
 // Returns the panorama's own position and id, or null if there is none. Throws if it cannot be checked.
+// Road direction at a panorama, or null at junctions and where unclear (scored from the point).
+async function roadDir(pano){
+  try{
+    await loadMaps();await google.maps.importLibrary('streetView');
+    const{data}=await new google.maps.StreetViewService().getPanorama({pano});
+    const h=data.links.map(l=>l.heading);
+    return h.length===1||(h.length===2&&Math.abs((h[0]-h[1]+360)%360-180)<=35)?h[0]:null;
+  }catch(e){return null;}
+}
 async function panoAt(p){
   let j;
   try{j=await(await fetch('https://maps.googleapis.com/maps/api/streetview/metadata?location='+p.lat+','+p.lng+'&radius='+CFG.panoM+'&source=outdoor&key='+encodeURIComponent(S.key))).json();}
@@ -453,7 +482,7 @@ const ll=p=>({lat:p.lat,lng:p.lng});   // Google rejects points with extra prope
 async function mkMap(id){
   await loadMaps();await google.maps.importLibrary('maps');
   const el=$('#'+id);el.innerHTML='';
-  return new google.maps.Map(el,{center:{lat:0,lng:0},zoom:15,renderingType:'RASTER',disableDefaultUI:true,clickableIcons:false,gestureHandling:'greedy',
+  return new google.maps.Map(el,{center:{lat:0,lng:0},zoom:15,renderingType:'VECTOR',headingInteractionEnabled:true,tiltInteractionEnabled:false,disableDefaultUI:true,clickableIcons:false,gestureHandling:'greedy',
     styles:S.labels?[]:[{elementType:'labels',stylers:[{visibility:'off'}]}]});
 }
 function pin(m,p,cls,label){
@@ -461,9 +490,9 @@ function pin(m,p,cls,label){
   d.style.position='absolute';d.innerHTML=`<div class="pin ${cls}">${label?`<i>${label}</i>`:''}</div>`;
   o.onAdd=()=>o.getPanes().floatPane.appendChild(d);
   o.draw=()=>{const q=o.getProjection().fromLatLngToDivPixel(new google.maps.LatLng(p.lat,p.lng));d.style.left=q.x+'px';d.style.top=q.y+'px';};
-  o.onRemove=()=>d.remove();o.setMap(m);
+  o.onRemove=()=>d.remove();o.setMap(m);return o;
 }
-const circle=(m,c,radius,w,op)=>new google.maps.Circle({map:m,center:ll(c),radius,strokeColor:'#D4147A',strokeWeight:w,fillColor:'#D4147A',fillOpacity:op,clickable:false});
+const circle=(m,c,radius,w,op,color='#D4147A')=>new google.maps.Circle({map:m,center:ll(c),radius,strokeColor:color,strokeWeight:w,fillColor:color,fillOpacity:op,clickable:false});
 const line=(m,u,v,color,w,dash)=>new google.maps.Polyline({map:m,path:[ll(u),ll(v)],strokeColor:color,strokeWeight:w,strokeOpacity:dash?0:1,
   icons:dash?[{icon:{path:'M 0,-1 0,1',strokeOpacity:1,scale:w},offset:'0',repeat:dash}]:[]});
 function fit(m,pts,pad){const b=new google.maps.LatLngBounds();pts.forEach(p=>b.extend(ll(p)));m.fitBounds(b,pad);}
@@ -502,7 +531,8 @@ async function plan(a,b,D,via){
   const w=await walkEst(a,b,via);
   if(!w)return{par:parFor(D),max:maxFor(D)};
   const effort=w.m+w.up*CFG.climbM;
-  return{par:Math.max(120,Math.round(effort/CFG.walkMps/60)*60),max:maxFor(effort)};
+  const raw=Math.max(120,Math.round(effort/CFG.walkMps/60)*60); // raw: walking time before the multiplier
+  return{par:Math.round(raw*CFG.parMult),raw,max:maxFor(effort),m:w.m};
 }
 
 /* ---------- options, settings, detours ---------- */
@@ -510,12 +540,12 @@ async function plan(a,b,D,via){
 const GROUPS=[['Zone',0,[['zoneFrac','Size, of distance',5,'%'],['zoneMinM','Smallest size',10,'m'],['zoneOffsetFrac','Off-centre, of radius',5,'%']]],
 ['Detours',0,[['detourN','How many',1,''],['detourR','Radius',5,'m'],['detourOff','Sideways offset',5,'%'],['detourCost','Cost of a miss',5,'%']]],
 ['Light',1,[['lightRedM','Red beyond',10,'m'],['lightGreenM','Green within',5,'m'],['blinkFastMs','Fast flash',50,'ms'],['blinkSlowMs','Slow flash',100,'ms'],['blinkSolidM','Solid within',1,'m']]],
-['Street View',1,[['svM','Opens within',5,'m']]],
-['Finishing',1,[['arriveM','Full marks within',5,'m'],['homeArriveM','Home finishes within',5,'m'],['homeAccM','Home GPS accuracy',5,'m']]],
-['Time and points',0,[['walkMps','Walking speed',.1,'m/s'],['climbM','Effort per metre climbed',1,'m'],['limitFactor','Time limit, × par',.5,''],['latePenalty','Largest late penalty',5,'%'],['mPerPt','Metres per point',1,'m']]],
+['Street View',1,[['svM','Opens within',5,'m'],['lineM','Road line, each way',1,'m'],['perfectM','Perfect within',1,'m'],['perfectBonus','Perfect bonus',5,'%']]],
+['Finishing',1,[['breakM','Break circle radius',5,'m'],['arriveM','Full marks within, no Street View',5,'m'],['homeArriveM','Home finishes within',5,'m'],['homeAccM','Home GPS accuracy',5,'m']]],
+['Time and points',0,[['parMult','Time multiplier',5,'%'],['timeBonus','Under-time bonus',5,'%'],['bothBonus','Perfect and under time',5,'%'],['walkMps','Walking speed',.1,'m/s'],['climbM','Effort per metre climbed',1,'m'],['limitFactor','Time limit, × par',.5,''],['latePenalty','Largest late penalty',5,'%'],['mPerPt','Metres per point',1,'m']]],
 ['Distances',0,[['t1','Short',100,'m'],['t2','Medium',100,'m'],['t3','Long',100,'m'],['panoM','Imagery search radius',5,'m']]]];
 const FLD=Object.fromEntries(GROUPS.flatMap(g=>g[2]).map(x=>[x[0],x]));
-const DEF={...CFG},ZERO=['zoneFrac','zoneOffsetFrac','detourOff','detourCost','climbM','latePenalty','detourN'];
+const DEF={...CFG},ZERO=['lineM','perfectBonus','timeBonus','bothBonus','zoneFrac','zoneOffsetFrac','detourOff','detourCost','climbM','latePenalty','detourN'];
 const PRESET={classic:{dest:'pin',sv:false,det:false,timed:true},staged:{dest:'zone',sv:true,det:false,timed:true}};
 function applyCfg(){Object.assign(CFG,DEF,S.cfg);TIERS.forEach((t,i)=>t.m=CFG['t'+(i+1)]);}
 function setVal(k,v){
@@ -572,14 +602,37 @@ $('#setOpen').onclick=()=>{renderFields();show('settings');};
 $('#setBack').onclick=goHome;
 $('#setReset').onclick=()=>{S.cfg={};applyCfg();save();renderFields();};
 
-async function makeDetours(s,end){
+async function makeDetours(s,end,zone){
   if(!S.det||!CFG.detourN)return[];
-  const L=dist(s,end),b=rad(bearing(s,end)),out=[];
-  const raw=Array.from({length:CFG.detourN},(_,i)=>dest(dest(s,b,L*(i+1)/(CFG.detourN+1)),b+(i%2?-1:1)*Math.PI/2,L*CFG.detourOff));
+  const L=dist(s,end),span=Math.max(0,L-(zone?zone+CFG.detourR:0)),b=rad(bearing(s,end)),out=[];
+  const raw=Array.from({length:CFG.detourN},(_,i)=>dest(dest(s,b,span*(i+1)/(CFG.detourN+1)),b+(i%2?-1:1)*Math.PI/2,L*CFG.detourOff));
   const spots=await snap(s,raw,150,150);
-  return spots.filter(Boolean).map(q=>({...q,r:CFG.detourR,hit:false}));
+  return spots.filter(q=>q&&(!zone||dist(q,end)>zone+CFG.detourR)).map(q=>({...q,r:CFG.detourR,hit:false}));
 }
-function detText(){const a=S.active,n=a&&a.det?a.det.length:0;$('#detStat').textContent=n?'Detours passed: '+a.det.filter(x=>x.hit).length+' of '+n+(a.det.every(x=>x.hit)?' ✓':''):'';}
+function detText(){
+  const a=S.active,d=a&&a.det||[],skipped=d.filter(x=>x.skip).length;
+  $('#detStat').textContent=d.length?'Detours achieved: '+d.filter(x=>x.hit).length+' of '+d.length+(skipped?' · '+skipped+' skipped':''):'';
+  $('#skipBtn').hidden=!(a&&a.stage===1&&a.dest==='none'&&!a.noGuide&&d.some(x=>!x.hit&&!x.skip));
+  if(gm&&a&&a.stage===1){detLayer.forEach(o=>o.setMap(null));detLayer=paintDetours(gm,d);}
+}
+let detLayer=[];
+const skipRest=a=>(a.det||[]).forEach(x=>{if(!x.hit)x.skip=true;});
+// In play: green dot = achieved, red = next, grey = later, grey with red X = skipped. Final map: no red or X.
+function paintDetours(m,det,final){
+  const next=det.find(x=>!x.hit&&!x.skip),out=[],RED='#D32F2F';
+  det.forEach((x,i)=>{
+    if(x.hit){out.push(pin(m,x,'p-done'));return;}
+    const isNext=!final&&x===next;
+    out.push(circle(m,x,x.r,2,isNext?.2:.35,isNext?RED:'#8A9390'));
+    if(!final&&x.skip)[45,135].forEach(d=>out.push(line(m,dest(x,rad(d),x.r),dest(x,rad(d+180),x.r),RED,4)));
+    else out.push(pin(m,x,'p-zone',i+1));
+  });
+  return out;
+}
+$('#skipBtn').onclick=()=>{
+  const a=S.active;if(!a||!confirm('Skip the remaining detours? Each one costs points.'))return;
+  skipRest(a);save();detText();checkStage();
+};
 
 /* ---------- compass ---------- */
 const PTS=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
@@ -592,7 +645,7 @@ function listenCompass(){
     let h=e.webkitCompassHeading;
     if(h==null&&e.absolute&&e.alpha!=null)h=360-e.alpha;
     if(h==null)return;
-    heading=(h+DECL+360)%360;lastBeta=e.beta;updateDial();syncPano();syncTest();
+    heading=(h+DECL+360)%360;lastBeta=e.beta;updateDial();syncPano();syncTest();syncMap();
   });
 }
 function askCompass(){
@@ -713,9 +766,10 @@ async function begin(m){
 async function makeActive(s,t,j,fresh){
   const D=dist(s,t),_=0;
   const zone=Math.max(CFG.zoneMinM,Math.round(D*CFG.zoneFrac)),zc=S.dest!=='pin'?dest(t,Math.random()*2*Math.PI,Math.random()*Math.max(0,Math.min(CFG.zoneOffsetFrac*zone,zone-CFG.svM-10))):t;
-  const det=await makeDetours(s,zc||t),{par,max}=await plan(s,t,D,det);
+  if(S.sv&&t.pano)t.road=await roadDir(t.pano);
+  const det=await makeDetours(s,zc||t,S.dest==='zone'?zone:0),{par,max,m}=await plan(s,t,D,det);
   if(fresh)S.journey={origin:j.origin,legs:[]};
-  S.active={fb:usedFallback,mode:S.dest==='pin'?'classic':'staged',dest:S.dest,sv:S.sv,timed:S.timed,noGuide:S.guide==='none',det,stage:1,zone,zc,start:{lat:s.lat,lng:s.lng},target:t,D,max,par,limit:S.timed?par*CFG.limitFactor:1e9,startedAt:Date.now(),path:[s],last:s,j};
+  S.active={fb:usedFallback,mode:S.dest==='pin'?'classic':'staged',dest:S.dest,sv:S.sv,timed:S.timed,noGuide:S.guide==='none',det,stage:1,zone,zc,start:{lat:s.lat,lng:s.lng},target:t,D,m,max,par,limit:S.timed?par*CFG.limitFactor:1e9,startedAt:Date.now(),path:[s],last:s,j};
   save();enterGame();
 }
 
@@ -771,7 +825,7 @@ function showNext(){
   $('#nextTiers').innerHTML=TIERS.map(t=>`<button class="tier" data-m="${t.m}"><b>${t.name} · ${km(t.m)}</b><span>about ${maxFor(t.m)} pts · par ${Math.round(parFor(t.m)/60)} min</span></button>`).join('');
   document.querySelectorAll('#nextTiers .tier').forEach(b=>b.onclick=()=>{if(!jDir){$('#nextErr').textContent='Choose a direction first.';return;}beginLeg(jDir,+b.dataset.m);});
   $('#nextHome').hidden=dO<60;
-  if(!inside)plan(last.end,J.origin,dO).then(p=>{const el=$('#backT');if(el)el.innerHTML='Walking back would take about <b>'+Math.round(p.par/60)+' min</b>'+(estErr.startsWith('Routes')?' (rough estimate).':' (Google Maps).');});
+  if(!inside)plan(last.end,J.origin,dO).then(p=>{const el=$('#backT');if(el)el.innerHTML='Walking back is '+(p.m?'<b>'+km(p.m)+'</b>, ':'')+'about <b>'+Math.round((p.raw||p.par/CFG.parMult)/60)+' min</b>'+(estErr.startsWith('Routes')?' (rough estimate).':' (Google Maps).');});
   $('#nextHome').onclick=()=>beginHome({j:{origin:J.origin}});
   show('next');
 }
@@ -785,9 +839,49 @@ function fitStart(){
   const area=a.mode==='staged'&&a.zc&&a.dest!=='none';
   fit(gm,[a.start,...(a.det||[]),...(a.dest==='none'?[]:area?[0,90,180,270].map(d=>dest(a.zc,rad(d),a.zone)):[a.target])],40);
 }
+let shownRound=null,brkFix=null;
+function showBreak(){
+  clearInterval(timer);clearTimeout(blinkTimer);stopWatch();brkFix=null;
+  const a=S.active;$('#bClock').textContent=fmt(Math.floor((a.brk.at-a.startedAt)/1000));
+  show('brk');renderBreak();
+  if(!navigator.geolocation)return;
+  watchId=navigator.geolocation.watchPosition(p=>{const f=fix(p);if(f.acc<=FIX_MAX_ACC_M){brkFix=f;renderBreak();}},()=>{brkFix=null;renderBreak();},{enableHighAccuracy:true,maximumAge:0});
+}
+const inCircle=()=>!!(brkFix&&S.active?.brk&&dist(brkFix,S.active.brk)<=S.active.brk.r);
+function renderBreak(){
+  const b=S.active?.brk;if(!b)return;const inside=inCircle();
+  $('#bWhere').textContent=!brkFix?'Finding you…':inside?'You are in the circle':km(dist(brkFix,b))+' '+pt(bearing(brkFix,b))+' to the circle';
+  $('#bAcc').textContent='Circle radius '+b.r+' m'+(brkFix?' · GPS ±'+Math.round(brkFix.acc)+' m':'');
+  $('#bResume').disabled=!inside;$('#bResume').style.opacity=inside?1:.4;
+  $('#bEnd').hidden=inside;
+}
+$('#brkBtn').onclick=async()=>{
+  const a=S.active;if(!a||a.brk||finishing)return;
+  if(!confirm('Stand clear of the road first. The break circle is set where you are now.'))return;
+  const at=Date.now(),btn=$('#brkBtn');btn.disabled=true;
+  let f=null;try{f=await getFix();}catch(e){}
+  btn.disabled=false;
+  if(S.active!==a||a.brk||finishing)return;
+  if(!f||f.acc>FIX_MAX_ACC_M){alert('No accurate GPS fix, so the break did not start. Try again.');return;}
+  a.last=f;a.path.push(f);a.brk={lat:f.lat,lng:f.lng,r:CFG.breakM,at};save();showBreak();
+};
+$('#bResume').onclick=()=>{
+  const a=S.active;if(!a||!inCircle())return;
+  const old=a.startedAt;a.startedAt+=Date.now()-a.brk.at;delete a.brk;
+  a.last=brkFix;a.path.push(brkFix);save();
+  if(shownRound!==a){enterGame();return;}
+  if(panoFor===old)panoFor=a.startedAt;
+  show('game');setStage(a.stage);startWatch();timer=setInterval(tick,500);tick();checkStage();
+};
+$('#bEnd').onclick=()=>{
+  if(!confirm('End this journey? Finished legs stay in your history. This unfinished one is dropped.'))return;
+  stopWatch();S.active=null;S.journey=null;save();renderHome();show('home');
+};
 function enterGame(){
   const a=S.active;show('game');
   if(a.home)a.stage=2;
+  if(a.brk){showBreak();return;}
+  shownRound=a;
   $('#logBtn').textContent=a.home?'Finish here instead':'Log my position';
   $('#lockNote').textContent=a.home?'This ends by itself when you get home. If your phone was locked, open it on arrival.':'You can lock your phone while you walk. Open it to check, and tap Log when you arrive.';
   panoFor=null;pano=null;panoOK=false;smooth=null;
@@ -795,9 +889,9 @@ function enterGame(){
   const legLbl=a.j&&a.j.n>1?'Leg '+a.j.n+' · '+({closer:'Closer',further:'Further',around:'Around ('+(a.j.side==='left'?'counterclockwise':'clockwise')+')'}[a.j.dir])+' · ':'';
   $('#gMax').textContent=(a.home?'Walk home · ':legLbl)+a.max+' pts max';
   const ln=$('#legNote');ln.textContent=[a.j&&a.j.note,a.fb&&'OpenStreetMap was unavailable, so Google chose the spots. Expect fewer park paths.'].filter(Boolean).join(' ');ln.hidden=!ln.textContent;
-  $('#gDist').textContent=km(a.D)+' · par '+fmt(a.par);
+  $('#gDist').textContent=(a.m?km(a.m)+' walk':km(a.D)+' straight')+' · par '+fmt(a.par);
   setStage(a.stage);
-  gm=null;$('#gmap').innerHTML='';
+  gm=null;$('#gmap').innerHTML='';setFollow(false);
   if(a.stage===1)drawStart(a);
   detText();
   startWatch();
@@ -807,13 +901,26 @@ async function drawStart(a){
   try{
     const m=await mkMap('gmap');if(S.active!==a)return;gm=m;
     pin(m,a.start,'p-start','Start');
-    (a.det||[]).forEach((x,i)=>{circle(m,x,x.r,2,.3);pin(m,x,'p-zone','Detour '+(i+1));});
+    detLayer=paintDetours(m,a.det||[]);
     if(a.dest==='none'){}else if(a.mode==='staged'&&a.zc){circle(m,a.zc,a.zone,2,.15);pin(m,a.zc,'p-zone','Destination area');}
     else pin(m,a.target,'p-target','Destination');
     fitStart();
   }catch(e){$('#gmap').textContent='The map could not load ('+e.message+'). Check your connection and key, then reload.';}
 }
 $('#resetView').onclick=fitStart;
+let follow=false,mapSmooth=null,twist=null;
+function syncMap(){
+  if(!follow||!gm||heading==null||!S.active||S.active.stage!==1)return;
+  mapSmooth=mapSmooth==null?heading:(mapSmooth+(((heading-mapSmooth+540)%360)-180)*.3+360)%360;
+  gm.setHeading(mapSmooth);
+}
+function setFollow(v){follow=v;mapSmooth=null;$('#followBtn').textContent='Follow compass: '+(v?'on':'off');}
+$('#followBtn').onclick=()=>{setFollow(!follow);if(follow){askCompass();syncMap();}};
+$('#northBtn').onclick=()=>{setFollow(false);if(gm)gm.setHeading(0);};
+// A two-finger twist (not a plain pinch) turns compass following off.
+const fingers=t=>Math.atan2(t[1].clientY-t[0].clientY,t[1].clientX-t[0].clientX)*180/Math.PI;
+$('#gmap').addEventListener('touchstart',e=>{twist=e.touches.length===2?fingers(e.touches):null;},{passive:true,capture:true});
+$('#gmap').addEventListener('touchmove',e=>{if(follow&&twist!=null&&e.touches.length===2&&Math.abs((fingers(e.touches)-twist+540)%360-180)>10)setFollow(false);},{passive:true,capture:true});
 
 function setStage(n){
   const a=S.active,live=S.guide!=='frozen';
@@ -821,7 +928,7 @@ function setStage(n){
   $('#dr').style.display=(n===2||(n===3&&live))?'flex':'none';
   $('#dr').classList.toggle('compact',n===3);
   $('#svBox').style.display=n===3?'flex':'none';
-  $('#resetView').hidden=n!==1;
+  $('#resetView').hidden=$('#rot').hidden=n!==1;
   if(n>=2){
     const f=a.frozen||{brg:0,d:0};
     $('#drText').innerHTML=(a.home?'Walking home. There is no map.':'In the zone. The map is locked.')+'<br>'+(live?'The arrow points at the destination.':'When you '+(a.home?'set off, home was':'entered, the destination was')+' <b>'+Math.round(f.brg)+'° '+pt(f.brg)+'</b>, <b>'+Math.round(f.d)+' m</b> away. This reading will not update.');
@@ -846,10 +953,11 @@ function checkStage(){
   const a=S.active;if(!a||a.last.acc>FIX_OK_ACC_M||Date.now()-a.last.t>LIVE_STALE_MS)return;
   const d=dist(a.last,a.target);
   if(a.home){if(a.last.acc<=CFG.homeAccM&&d<=CFG.homeArriveM)finish('arrived');return;}
-  for(const x of a.det||[])if(!x.hit&&dist(a.last,x)<=x.r){x.hit=true;save();detText();}
+  const det=a.det||[],i=det.findIndex(x=>!x.hit&&!x.skip&&dist(a.last,x)<=x.r);
+  if(i>=0){det.forEach((x,k)=>{if(k<i&&!x.hit)x.skip=true;});det[i].hit=true;save();detText();}
   const sv=a.sv??a.mode==='staged',kind=a.dest||(a.mode==='staged'?'zone':'pin');
-  if(sv&&a.stage<3&&d<=CFG.svM&&!(a.stage===1&&kind==='zone'&&!a.noGuide&&dist(a.last,a.zc)<=a.zone&&(a.det||[]).every(x=>x.hit))){a.stage=3;save();setStage(3);return;}
-  if(a.stage===1&&!a.noGuide&&kind!=='pin'&&(a.det||[]).every(x=>x.hit)&&(kind==='none'||dist(a.last,a.zc)<=a.zone)){a.frozen={brg:bearing(a.last,a.target),d};a.stage=2;save();setStage(2);}
+  if(a.stage===1&&!a.noGuide&&(kind==='zone'?dist(a.last,a.zc)<=a.zone:kind==='none'&&det.every(x=>x.hit||x.skip))){skipRest(a);a.frozen={brg:bearing(a.last,a.target),d};a.stage=2;save();setStage(2);detText();return;}
+  if(sv&&a.stage<3&&d<=CFG.svM){skipRest(a);a.stage=3;save();setStage(3);detText();}
 }
 
 function tick(){
@@ -871,7 +979,8 @@ function startWatch(){
 }
 function stopWatch(){if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}}
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible'&&S.active){startWatch();tick();}
+  if(document.visibilityState!=='visible'||!S.active)return;
+  if(S.active.brk)showBreak();else{startWatch();tick();}
 });
 
 $('#logBtn').onclick=()=>{if(confirm('Log your position now and end this round?'))finish('manual');};
@@ -894,16 +1003,27 @@ async function finish(reason){
   }
   if(a.path[a.path.length-1]!==a.last)a.path.push(a.last);
   stopWatch();
-  const E=dist(a.last,a.target);
+  let E=dist(a.last,a.target);
+  if(a.sv&&a.target.road!=null){const th=rad(bearing(a.target,a.last)-a.target.road);E=Math.hypot(E*Math.cos(th),Math.max(0,Math.abs(E*Math.sin(th))-CFG.lineM));}
+  const perfect=!!a.sv&&!stale&&E<=CFG.perfectM;
+  let byRoute=false;
+  if(reason!=='arrived'&&E>(a.sv?CFG.perfectM:CFG.arriveM))try{const w=await route(a.last,a.target);if(w){E=Math.max(E,w.m-(a.sv&&a.target.road!=null?CFG.lineM:0));byRoute=true;}}catch(e){}
   const used=Math.min(a.limit,Math.round((at-a.startedAt)/1000));
-  const base=reason==='arrived'||E<=CFG.arriveM?a.max:Math.max(0,a.max-E*a.max/a.D);
+  const base=reason==='arrived'||E<=(a.sv?CFG.perfectM:CFG.arriveM)?a.max:Math.max(0,a.max-E*a.max/(a.m||a.D));
+  skipRest(a);
   const missed=(a.det||[]).filter(x=>!x.hit).length,keep=Math.max(0,1-CFG.detourCost*missed);
   const mult=a.timed===false?1:timeMult(used,a.par,a.limit);
-  const r={...a,end:a.last,E,used,mult,score:Math.round(base*mult*keep),missed,reason,stale,finishedAt:at};
-  if(a.home&&S.journey){r.trail=S.journey.legs;S.journey=null;}
-  S.history.unshift(r);S.history=S.history.slice(0,50);
-  S.history.slice(1).forEach(x=>{delete x.path;delete x.trail;}); // trails are bulky; only the latest result map needs one
-  if(a.j&&!a.home&&S.journey)S.journey.legs.push({path:a.path.map(p=>({lat:+p.lat.toFixed(5),lng:+p.lng.toFixed(5),t:p.t})),end:{lat:a.last.lat,lng:a.last.lng}}); // the journey keeps every leg's trail
+  const s0=Math.round(base*mult*keep),under=a.timed!==false&&!stale&&used<=a.par&&(!a.home||reason==='arrived'),bonus=Math.round(s0*(perfect&&under?CFG.bothBonus:perfect?CFG.perfectBonus:under?CFG.timeBonus:0));
+  const r={...a,byRoute,end:a.last,E,used,mult,score:s0+bonus,bonus,perfect,under,lineM:CFG.lineM,full:Math.round(base*mult),missed,reason,stale,finishedAt:at};
+  if(a.home&&S.journey){r.trail=S.journey.legs;r.jid=S.journey.id;S.journey=null;}
+  const id=(a.home?r.jid:S.journey&&(S.journey.id=S.journey.id||a.startedAt))||a.startedAt;
+  let h=S.history.find(x=>x.legs&&x.id===id);
+  if(h)S.history.splice(S.history.indexOf(h),1);else h={id,legs:[]};
+  let walked=0,kept=[];
+  a.path.forEach((q,i)=>{if(i)walked+=dist(a.path[i-1],q);if(!i||i===a.path.length-1||dist(kept[kept.length-1],q)>=10)kept.push({lat:+q.lat.toFixed(5),lng:+q.lng.toFixed(5),t:q.t});});
+  h.legs.push({home:!!a.home,score:r.score,max:r.max,E,used,dist:walked,path:kept,target:ll(a.target),det:(a.det||[]).map(x=>({lat:x.lat,lng:x.lng,r:x.r,hit:x.hit}))});
+  h.finishedAt=at;S.history.unshift(h);S.history=S.history.slice(0,50);
+    if(a.j&&!a.home&&S.journey)S.journey.legs.push({path:a.path.map(p=>({lat:+p.lat.toFixed(5),lng:+p.lng.toFixed(5),t:p.t})),end:{lat:a.last.lat,lng:a.last.lng}}); // the journey keeps every leg's trail
   S.active=null;save();
   finishing=false;showResult(r);
 }
@@ -918,7 +1038,8 @@ async function drawResult(r,segs){
     segs.forEach(({u,v,lost})=>line(m,u,v,lost?'#5E6B68':'#2F5D4C',lost?3:4,lost&&'10px'));
     line(m,r.end,r.target,'#D4147A',2,'12px');
     if(r.mode==='staged'&&r.zc&&!r.home)circle(m,r.zc,r.zone,1,.1);
-    (r.det||[]).forEach((x,i)=>{circle(m,x,x.r,1,x.hit?.35:0);pin(m,x,'p-zone',(x.hit?'✓ ':'Missed ')+(i+1));});
+    paintDetours(m,r.det||[],true);
+    if(r.sv&&r.target.road!=null&&r.lineM)line(m,dest(r.target,rad(r.target.road+90),r.lineM),dest(r.target,rad(r.target.road-90),r.lineM),'#D4147A',5);
     if(!r.home)pin(m,r.start,'p-start','Start');
     pin(m,r.target,'p-target',r.home?'Home':'Destination');
     pin(m,r.end,'p-end','You');
@@ -931,7 +1052,8 @@ let lastResult=null;
 function showResult(r){
   lastResult=r;show('result');
   const dh=dist(r.end,homeOf(r));
-  $('#homeBtn').hidden=!!r.home||dh<60;$('#homeBtn').textContent='Walk home · '+km(dh)+' away';
+  $('#homeBtn').hidden=!!r.home||dh<60;$('#homeBtn').textContent='Walk home';
+  if(!$('#homeBtn').hidden)walkText($('#homeBtn'),r.end,homeOf(r),d=>'Walk home · '+d);
   $('#nextBtn').hidden=!(r.j&&!r.home&&S.journey&&S.journey.legs.length>=r.j.n);
   const vis=['#nextBtn','#homeBtn','#again'].filter(id=>!$(id).hidden);
   ['#nextBtn','#homeBtn','#again'].forEach(id=>{$(id).className=id===vis[0]?'primary':'secondary';});
@@ -943,10 +1065,14 @@ function showResult(r){
     segs.push({u,v,lost});
   }
   drawResult(r,segs);
-  $('#rLine').innerHTML=(r.stale?'<b>No current GPS: scored from your position '+r.stale+' min before.</b> ':'')+(r.reason==='arrived'||r.E<=CFG.arriveM?'<b>You arrived.</b> ':(r.reason==='timeout'?'<b>Time ran out.</b> ':''))
-    +'Finished <b>'+km(r.E)+'</b> from '+(r.home?'home':'the destination')+' in '+fmt(r.used)
-    +(r.mult<1?' (par '+fmt(r.par)+', time factor ×'+r.mult.toFixed(2)+')':'')+'.'
+  const skips=(r.det||[]).map((x,i)=>x.hit?0:i+1).filter(Boolean),n=skips.length,lost=(r.full??r.score)-(r.score-(r.bonus||0));
+  $('#rDet').innerHTML=n?'Without skips: <b>'+r.full+' pts</b>'+skips.map((num,k)=>'<br><span style="color:#D32F2F">Detour '+num+' skipped: −'+(Math.round(lost*(k+1)/n)-Math.round(lost*k/n))+' pts</span>').join(''):'';
+  $('#rLine').innerHTML=(r.stale?'<b>No current GPS: scored from your position '+r.stale+' min before.</b> ':'')+(r.perfect?'<b>Perfect'+(r.under?' and under time':'')+'! Includes '+r.bonus+' bonus pts.</b> ':r.reason==='arrived'||(!r.sv&&r.E<=CFG.arriveM)?'<b>You arrived.</b> ':(r.reason==='timeout'?'<b>Time ran out.</b> ':''))
+    +'Finished <b>'+km(r.E)+'</b>'+(r.byRoute?' walk':'')+' from '+(r.home?'home':'the destination')+' in '+fmt(r.used)
+    +(r.mult<1?' (par '+fmt(r.par)+', time factor ×'+r.mult.toFixed(2)+')':r.under?' (par '+fmt(r.par)+')':'')+'.'
+    +(r.under&&!r.perfect&&r.bonus?' <b>Under time: includes '+r.bonus+' bonus pts.</b>':'')
     +(gap>0?' Dotted lines are stretches the phone was not tracking, such as with the screen off.':'');
+  if(r.home&&r.reason==='arrived')$('#rLine').textContent='You arrived home.'+(r.bonus?' Under time: includes '+r.bonus+' bonus pts.':'');
 }
 
 /* ---------- home ---------- */
@@ -959,15 +1085,41 @@ function renderHome(){
     $('#key').value=S.key||'';
   const J=S.journey,cont=!!(J&&J.legs.length&&!S.active);
   $('#contBox').hidden=!cont;
-  if(cont)$('#contBtn').textContent='Continue journey · leg '+(J.legs.length+1)+' · '+km(dist(J.origin,J.legs[J.legs.length-1].end))+' from start';
+  if(cont)$('#contBtn').textContent='Continue journey · leg '+(J.legs.length+1);
+  if(cont)walkText($('#contBtn'),J.legs[J.legs.length-1].end,J.origin,d=>'Continue journey · leg '+(J.legs.length+1)+' · '+d+' walk to start');
   $('#tiers').innerHTML=TIERS.map(t=>`<button class="tier" data-m="${t.m}"><b>${t.name} · ${km(t.m)}</b><span>about ${maxFor(t.m)} pts · par ${Math.round(parFor(t.m)/60)} min</span></button>`).join('');
   document.querySelectorAll('.tier').forEach(b=>b.onclick=()=>begin(+b.dataset.m));
-  const h=$('#hist');
-  if(S.history.length){
-    const total=S.history.reduce((n,r)=>n+r.score,0);
-    h.hidden=false;
-    h.innerHTML=`<h2>Total ${total} pts over ${S.history.length>=50?'your last ':''}${S.history.length} round${S.history.length>1?'s':''}</h2>`+S.history.slice(0,6).map(r=>`<div><span>${new Date(r.finishedAt).toLocaleDateString('en-AU',{day:'numeric',month:'short'})} · ${km(r.D)}${r.home?' · home':r.mode==='staged'?' · staged':''}${r.j&&r.j.n>1&&!r.home?' · leg '+r.j.n:''}</span><b>${r.score} / ${r.max}</b></div>`).join('');
-  }else h.hidden=true;
+  const h=$('#hist'),n=S.history.length;
+  h.hidden=!n;
+  h.innerHTML=n?`<h2>Total ${S.history.reduce((t,e)=>t+(e.legs?sum(e,'score'):e.score),0)} pts over ${n} journey${n>1?'s':''}</h2>`+S.history.slice(0,allHist?50:6).map((e,i)=>`<div data-i="${i}"><span>${day(e)} · ${e.legs?legCount(e)+' · '+km(sum(e,'dist'))+' · '+fmt(sum(e,'used'))+' ›':km(e.D)+' · earlier round'}</span><b>${e.legs?sum(e,'score'):e.score}</b></div>`).join('')+(n>6&&!allHist?'<button class="quiet" id="more">Show all</button>':''):'';
+}
+let allHist=false;
+const sum=(e,k)=>Math.round(e.legs.reduce((t,l)=>t+l[k],0));
+const day=e=>new Date(e.finishedAt).toLocaleDateString('en-AU',{day:'numeric',month:'short'});
+const legCount=e=>{const n=e.legs.filter(l=>!l.home).length;return n+(n===1?' leg':' legs');};
+const walkText=(el,a,b,f)=>{if(S.key)route(a,b).then(r=>{if(r)el.textContent=f(km(r.m));}).catch(()=>{});};
+$('#hist').onclick=ev=>{
+  if(ev.target.id==='more'){allHist=true;renderHome();return;}
+  const row=ev.target.closest('[data-i]'),e=row&&S.history[row.dataset.i];if(e&&e.legs)showTrip(e);
+};
+$('#tBack').onclick=()=>{renderHome();show('home');};
+async function showTrip(e){
+  show('trip');
+  $('#tHead').innerHTML=`<b>${day(e)} · ${sum(e,'score')} pts</b><br>${legCount(e)} · ${km(sum(e,'dist'))} · ${fmt(sum(e,'used'))}`;
+  let n=0;const names=e.legs.map(l=>l.home?'Walk home':'Leg '+(++n));
+  $('#tLegs').innerHTML=e.legs.map((l,i)=>`<div><span>${names[i]} · ${km(l.dist)} · ${fmt(l.used)}</span><b>${l.score}</b></div>`).join('');
+  $('#tmap').innerHTML='';
+  try{
+    const m=await mkMap('tmap');
+    e.legs.forEach((l,i)=>{
+      for(let k=1;k<l.path.length;k++){const u=l.path[k-1],v=l.path[k],lost=(v.t-u.t)>GAP_MS&&dist(u,v)>40;line(m,u,v,l.home?'#8FB0A3':'#2F5D4C',lost?2:4,lost&&'10px');}
+      paintDetours(m,l.det,true);
+      if(!l.home)pin(m,l.target,'p-target');
+      pin(m,l.path[l.path.length-1],'p-origin',names[i]);
+    });
+    pin(m,e.legs[0].path[0],'p-start','Start');
+    fit(m,e.legs.flatMap(l=>[...l.path,l.target]),50);
+  }catch(err){$('#tmap').textContent='The map could not load.';}
 }
 applyCfg();
 async function beginHome(r){
@@ -977,8 +1129,8 @@ async function beginHome(r){
   try{
     const s=await getFix(),t=homeOf(r),D=dist(s,t);
     if(D<60)throw new Error('You are already within 60 m of where you started.');
-    const{par,max}=await plan(s,t,D);
-    S.active={mode:'staged',home:true,stage:2,frozen:{brg:bearing(s,t),d:D},zone:D,start:{lat:s.lat,lng:s.lng},target:{lat:t.lat,lng:t.lng},D,max,par,limit:S.timed?par*CFG.limitFactor:1e9,startedAt:Date.now(),path:[s],last:s};
+    const{par,max,m}=await plan(s,t,D);
+    S.active={mode:'staged',home:true,stage:2,frozen:{brg:bearing(s,t),d:D},zone:D,start:{lat:s.lat,lng:s.lng},target:{lat:t.lat,lng:t.lng},D:m||D,m,max,par,limit:S.timed?par*CFG.limitFactor:1e9,startedAt:Date.now(),path:[s],last:s};
     save();enterGame();
   }catch(e){
     show(back);
@@ -1038,7 +1190,7 @@ if(S.active&&!S.active.par)S.active=null; // discard a round saved by an older v
 renderHome();
 if(S.active){
   try{
-    if(Date.now()>S.active.startedAt+S.active.limit*1000)finish('timeout');
+    if(!S.active.brk&&Date.now()>S.active.startedAt+S.active.limit*1000)finish('timeout');
     else enterGame();
   }catch(e){S.active=null;save();show('home');$('#err').textContent='Could not resume the saved round ('+e.message+'). It has been cleared.';}
 }
