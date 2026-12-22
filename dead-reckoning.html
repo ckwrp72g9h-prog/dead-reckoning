@@ -112,6 +112,14 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
 #fields summary,#home summary{min-height:48px;padding:13px 0;font-weight:700}
 #fields summary small{font-weight:400;color:var(--mute)}
 #setReset{margin-top:14px}
+#game{height:auto;min-height:100vh;min-height:100dvh}
+#gmap,#svBox{flex:1 0 auto;min-height:min(100vw,75vh)}
+.dr:not(.compact){flex:1 0 auto}
+.dial{flex:none;margin-top:24px}
+.pair{display:flex;gap:8px;width:100%}.pair>*{flex:1}
+.links{display:flex;flex-wrap:wrap;justify-content:center;column-gap:10px}
+#mapId{width:100%;margin-top:8px;padding:12px;font:inherit}
+#brk .dial{margin:28px auto}
 </style>
 </head>
 <body>
@@ -119,6 +127,7 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
 <section class="screen" id="settings"><div class="pad"><div class="head"><h1>Settings</h1><button class="quiet" id="setBack" type="button">Done</button></div>
 <div id="fields"></div><div id="keySlot"><details id="keyBox"><summary>Google Maps key</summary>
       <input id="key" placeholder="Paste Google API key" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <input id="mapId" placeholder="Map ID (needed to rotate the map)" autocapitalize="off" autocorrect="off" spellcheck="false">
       <button class="quiet" id="testKey" type="button">Test the key</button>
       <div id="keyTestPano" hidden></div>
       <iframe id="keyTest" hidden title="Street View key test"></iframe>
@@ -180,10 +189,10 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
     <iframe id="sv" title="Street View of the destination" allowfullscreen referrerpolicy="origin-when-cross-origin"></iframe>
   </div>
   <div class="foot">
-    <button class="primary" id="logBtn">Log my position</button>
-    <button class="secondary" id="brkBtn" type="button">Take a break</button>
-    <div id="rot"><button class="quiet" id="northBtn" type="button">North up</button> <button class="quiet" id="followBtn" type="button">Follow compass: off</button></div><button class="quiet" id="resetView">Reset map view</button>
-    <button class="quiet" id="quitBtn">Abandon round</button>
+    <div class="pair"><button class="primary" id="logBtn">Log my position</button><button class="secondary" id="brkBtn" type="button">Take a break</button></div>
+    <div class="links"><div id="rot"><button class="quiet" id="northBtn" type="button">North up</button> <button class="quiet" id="followBtn" type="button">Follow compass: off</button></div><button class="quiet" id="resetView">Reset map view</button>
+    <button class="quiet" id="quitBtn">Abandon round</button></div>
+    <div class="note" id="noTurn" hidden>Add a map ID in Settings to rotate the map.</div>
     <div class="note" id="legNote" hidden></div>
     <div class="note" id="lockNote"></div><p class="note">Paths © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p>
   </div>
@@ -191,7 +200,9 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
 
 <section class="screen" id="brk"><div class="pad">
   <h1>On a break</h1><p class="sub">The clock is stopped at <b id="bClock"></b>. Return to your break circle to carry on.</p>
+  <div class="dial" id="bDial"><span class="n" id="bNorth">N</span><div class="needle" id="bNeedle"></div></div>
   <p id="bWhere" role="status" style="font-size:28px;font-weight:700;margin-bottom:6px"></p><p class="note" id="bAcc" style="margin-bottom:24px"></p>
+  <button class="secondary" id="bCompass" type="button" style="margin-bottom:8px">Enable compass</button>
   <button class="primary" id="bResume" type="button">Resume</button><button class="quiet" id="bEnd" type="button">End journey</button>
 </div></section>
 
@@ -213,7 +224,7 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
 
 <script>
 /* =====================================================================
-   DEAD RECKONING (Build 23): handoff notes
+   DEAD RECKONING (Build 24): handoff notes
    =====================================================================
    WHAT IT IS
    A single-file web app (no build step) for iPhone Safari. The game picks a
@@ -342,7 +353,7 @@ const LIVE_STALE_MS=15000;         // the live distance shows "..." if the fix i
 const GAP_MS=60000;                // a pause in tracking longer than this is drawn dotted on the result map
 const DECL=12.7;                   // magnetic declination for Sydney, degrees east (drifts slowly)
 const KEY='deadreckoning.v1';
-const BUILD='23';
+const BUILD='24';
 
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -352,7 +363,7 @@ function dest(p,brg,d){const R=6371000,k=d/R,a=rad(p.lat),o=rad(p.lng);const a2=
 const fix=p=>({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,t:Date.now()});
 const km=m=>m>=1000?(m/1000).toFixed(2)+' km':Math.round(m)+' m';
 const fmt=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(r).padStart(2,'0');};
-function show(id){document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('on',e.id===id));}
+function show(id){document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('on',e.id===id));window.scrollTo(0,0);}
 
 let S={active:null,history:[]};
 try{S=JSON.parse(localStorage.getItem(KEY))||S;}catch(e){}
@@ -482,9 +493,13 @@ const ll=p=>({lat:p.lat,lng:p.lng});   // Google rejects points with extra prope
 async function mkMap(id){
   await loadMaps();await google.maps.importLibrary('maps');
   const el=$('#'+id);el.innerHTML='';
-  return new google.maps.Map(el,{center:{lat:0,lng:0},zoom:15,renderingType:'VECTOR',headingInteractionEnabled:true,tiltInteractionEnabled:false,disableDefaultUI:true,clickableIcons:false,gestureHandling:'greedy',
-    styles:S.labels?[]:[{elementType:'labels',stylers:[{visibility:'off'}]}]});
+  // Vector maps ignore JSON styles, so hidden names need a map ID styled in Google Cloud. Without one, use raster.
+  const o={center:{lat:0,lng:0},zoom:15,disableDefaultUI:true,clickableIcons:false,gestureHandling:'greedy'};
+  if(canTurn()){Object.assign(o,{renderingType:'VECTOR',headingInteractionEnabled:true,tiltInteractionEnabled:false});if(!S.labels)o.mapId=S.mapId;}
+  else Object.assign(o,{renderingType:'RASTER',styles:[{elementType:'labels',stylers:[{visibility:'off'}]}]});
+  return new google.maps.Map(el,o);
 }
+const canTurn=()=>!!(S.labels||S.mapId);
 function pin(m,p,cls,label){
   const o=new google.maps.OverlayView(),d=document.createElement('div');
   d.style.position='absolute';d.innerHTML=`<div class="pin ${cls}">${label?`<i>${label}</i>`:''}</div>`;
@@ -650,7 +665,7 @@ function listenCompass(){
 }
 function askCompass(){
   if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission){
-    return DeviceOrientationEvent.requestPermission().then(r=>{if(r==='granted')listenCompass();}).catch(()=>{});
+    return DeviceOrientationEvent.requestPermission().then(r=>{if(r==='granted'){compassErr='';listenCompass();}else compassErr='compass refused';followLabel();}).catch(()=>{compassErr='compass blocked';followLabel();});
   }
   listenCompass();
 }
@@ -660,6 +675,7 @@ const GUIDE_NAME={number:'Distance number',light:'Blinking light',frozen:'Hard, 
 let blinkTimer=null,curDist=null;
 function liveTarget(){const a=S.active;return a&&a.last?{brg:bearing(a.last,a.target),d:dist(a.last,a.target),fresh:Date.now()-a.last.t<LIVE_STALE_MS}:null;}
 function updateDial(){
+  if(S.active?.brk){renderBreak();return;}
   const a=S.active;if(!a||a.stage<2)return;
   const live=S.guide!=='frozen',lt=live?liveTarget():null;
   const brg=live?(lt&&lt.brg):(a.frozen&&a.frozen.brg);
@@ -850,13 +866,18 @@ function showBreak(){
 const inCircle=()=>!!(brkFix&&S.active?.brk&&dist(brkFix,S.active.brk)<=S.active.brk.r);
 function renderBreak(){
   const b=S.active?.brk;if(!b)return;const inside=inCircle();
-  $('#bWhere').textContent=!brkFix?'Finding you…':inside?'You are in the circle':km(dist(brkFix,b))+' '+pt(bearing(brkFix,b))+' to the circle';
+  $('#bWhere').textContent=!brkFix?'Finding you…':inside?'You are in the circle':km(dist(brkFix,b))+' to the circle';
   $('#bAcc').textContent='Circle radius '+b.r+' m'+(brkFix?' · GPS ±'+Math.round(brkFix.acc)+' m':'');
   $('#bResume').disabled=!inside;$('#bResume').style.opacity=inside?1:.4;
   $('#bEnd').hidden=inside;
+  $('#bDial').style.display=brkFix&&!inside?'block':'none';$('#bCompass').hidden=compassOn;$('#bNorth').hidden=heading!=null;
+  if(brkFix)$('#bNeedle').style.transform='rotate('+(bearing(brkFix,b)-(heading||0))+'deg)';
+  if(heading==null&&brkFix)$('#bAcc').textContent+=' · North is at the top until the compass is on';
 }
+$('#bCompass').onclick=askCompass;
 $('#brkBtn').onclick=async()=>{
   const a=S.active;if(!a||a.brk||finishing)return;
+  askCompass();
   if(!confirm('Stand clear of the road first. The break circle is set where you are now.'))return;
   const at=Date.now(),btn=$('#brkBtn');btn.disabled=true;
   let f=null;try{f=await getFix();}catch(e){}
@@ -908,13 +929,15 @@ async function drawStart(a){
   }catch(e){$('#gmap').textContent='The map could not load ('+e.message+'). Check your connection and key, then reload.';}
 }
 $('#resetView').onclick=fitStart;
-let follow=false,mapSmooth=null,twist=null;
+let follow=false,mapSmooth=null,twist=null,turnedAt=0,compassErr='';
+function followLabel(){$('#followBtn').textContent='Follow compass: '+(!follow?'off':heading!=null?'on · '+Math.round(heading)+'°':compassErr||'waiting for compass');}
 function syncMap(){
-  if(!follow||!gm||heading==null||!S.active||S.active.stage!==1)return;
+  if(!follow||!gm||heading==null||!S.active||S.active.stage!==1||Date.now()-turnedAt<100)return;
+  turnedAt=Date.now();followLabel();
   mapSmooth=mapSmooth==null?heading:(mapSmooth+(((heading-mapSmooth+540)%360)-180)*.3+360)%360;
-  gm.setHeading(mapSmooth);
+  gm.moveCamera({heading:mapSmooth});
 }
-function setFollow(v){follow=v;mapSmooth=null;$('#followBtn').textContent='Follow compass: '+(v?'on':'off');}
+function setFollow(v){follow=v;mapSmooth=null;followLabel();}
 $('#followBtn').onclick=()=>{setFollow(!follow);if(follow){askCompass();syncMap();}};
 $('#northBtn').onclick=()=>{setFollow(false);if(gm)gm.setHeading(0);};
 // A two-finger twist (not a plain pinch) turns compass following off.
@@ -928,7 +951,7 @@ function setStage(n){
   $('#dr').style.display=(n===2||(n===3&&live))?'flex':'none';
   $('#dr').classList.toggle('compact',n===3);
   $('#svBox').style.display=n===3?'flex':'none';
-  $('#resetView').hidden=$('#rot').hidden=n!==1;
+  $('#resetView').hidden=n!==1;$('#rot').hidden=n!==1||!canTurn();$('#noTurn').hidden=n!==1||canTurn();
   if(n>=2){
     const f=a.frozen||{brg:0,d:0};
     $('#drText').innerHTML=(a.home?'Walking home. There is no map.':'In the zone. The map is locked.')+'<br>'+(live?'The arrow points at the destination.':'When you '+(a.home?'set off, home was':'entered, the destination was')+' <b>'+Math.round(f.brg)+'° '+pt(f.brg)+'</b>, <b>'+Math.round(f.d)+' m</b> away. This reading will not update.');
@@ -1082,7 +1105,7 @@ function renderHome(){
   renderMode();
   document.querySelectorAll('#guideSeg button').forEach(b=>b.classList.toggle('on',b.dataset.guide===S.guide));
   document.querySelectorAll('#labelSeg button').forEach(b=>b.classList.toggle('on',(b.dataset.labels==='1')===S.labels));
-    $('#key').value=S.key||'';
+    $('#key').value=S.key||'';$('#mapId').value=S.mapId||'';
   const J=S.journey,cont=!!(J&&J.legs.length&&!S.active);
   $('#contBox').hidden=!cont;
   if(cont)$('#contBtn').textContent='Continue journey · leg '+(J.legs.length+1);
@@ -1139,6 +1162,7 @@ async function beginHome(r){
 }
 $('#homeBtn').onclick=()=>beginHome(lastResult);
 $('#guideBtn').onclick=()=>{S.guide=GUIDES[(GUIDES.indexOf(S.guide)+1)%GUIDES.length];save();if(S.active)setStage(S.active.stage);};
+$('#mapId').oninput=e=>{S.mapId=e.target.value.trim();save();};
 $('#key').oninput=e=>{S.key=e.target.value.trim();save();};
 $('#quitBtn').onclick=()=>{
   if(!confirm('Abandon this round? It will not be scored.'))return;
