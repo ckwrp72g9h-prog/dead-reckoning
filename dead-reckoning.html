@@ -8,7 +8,6 @@
 <meta name="theme-color" content="#F4F5F0">
 <title>Dead Reckoning</title>
 <meta name="description" content="A walking navigation game: reach a hidden destination using only a map, a compass and your sense of direction.">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{--paper:#F4F5F0;--ink:#1D2A2A;--green:#2F5D4C;--mag:#D4147A;--line:#CBD1C8;--mute:#5E6B68}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -56,7 +55,6 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .score .big small{font-size:24px;color:var(--mute);font-weight:600;letter-spacing:0}
 .score p{color:var(--mute);margin-top:6px}
 .score p b{color:var(--ink)}
-.leaflet-container{font-family:inherit}
 .secondary{width:100%;padding:14px;border:2px solid var(--ink);border-radius:10px;background:none;font-weight:700;font-size:17px}
 .foot .primary,.foot .secondary{width:100%}
 .foot #homeBtn,.foot #nextBtn{margin-bottom:6px}
@@ -69,8 +67,8 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 #keyTest,#keyTestPano{width:100%;height:220px;border:1px solid var(--line);border-radius:8px;margin-top:8px}
 #readout{display:flex;justify-content:center;align-items:center;min-height:110px}
 #dist{font-size:46px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-.light{width:110px;height:110px;border-radius:50%;background:#ead3df;border:3px solid var(--mag)}
-.light.on{background:var(--mag);box-shadow:0 0 36px 12px rgba(212,20,122,.5)}
+.light{width:110px;height:110px;border-radius:50%;background:#dde0da;border:3px solid var(--c,var(--mute))}
+.light.on{background:var(--c,var(--mute));box-shadow:0 0 36px 12px var(--c,var(--mute))}
 .dr.compact{flex:none;flex-direction:row;justify-content:center;gap:0;padding:6px 20px}
 .dr.compact p,.dr.compact #hdg,.dr.compact #compassBtn,.dr.compact #guideBtn{display:none}
 .dr.compact .dial{display:none}
@@ -93,52 +91,48 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
 .sv .note{padding:8px 20px}
 .sv iframe{flex:1;border:0;width:100%}
 #svPano{flex:1;min-height:0;display:none}
+.pad{flex:1;min-height:0}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:18px}
+.icon{width:44px;height:44px;border:0;background:none;font-size:28px;flex:none}
+.sum{width:100%;min-height:44px;margin:0 0 16px;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;color:var(--mute)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:56px;border-bottom:1px solid var(--line)}
+.lab{margin:18px 0 6px;font-weight:700}
+.step{display:flex;align-items:center;flex:none}
+.step button{width:40px;height:40px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:20px}
+.step input{width:54px;border:0;background:none;font:inherit;text-align:center}
+.step small{width:26px;color:var(--mute)}
+.sw{width:52px;height:32px;flex:none;border:0;border-radius:16px;background:var(--line);position:relative}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff}
+.sw[aria-checked=true]{background:var(--mag)}.sw[aria-checked=true]::after{left:23px}
+.chg>span{color:var(--mag);font-weight:700}
+#fields summary,#home summary{min-height:48px;padding:13px 0;font-weight:700}
+#fields summary small{font-weight:400;color:var(--mute)}
+#setReset{margin-top:14px}
 </style>
 </head>
 <body>
 
-<section class="screen on" id="home">
-  <div class="pad">
-    <h1>Dead Reckoning</h1>
-    <p class="sub">You get a map with a start and a destination. Walk there without seeing where you are. Score is the max for the distance, minus how far off you finish, reduced if you are slower than the par time. You can lock your phone while you walk.</p>
-    <div class="seg" id="seg">
-      <button data-mode="classic">Classic<span>Map the whole way</span></button>
-      <button data-mode="staged">Staged<span>Map, then compass, then Street View</span></button>
-    </div>
-    <p class="note" style="text-align:left;margin:0 0 6px">Guidance in the zone and on the walk home:</p>
-    <div class="seg" id="guideSeg">
-      <button data-guide="number">Distance<span>Arrow and number</span></button>
-      <button data-guide="light">Light<span>Arrow and blinking light</span></button>
-      <button data-guide="frozen">Hard<span>Fixed bearing only</span></button>
-    </div>
-    <p class="note" style="text-align:left;margin:0 0 6px">Street names on the map:</p>
-    <div class="seg" id="labelSeg">
-      <button data-labels="1">On<span>Standard map</span></button>
-      <button data-labels="0">Off<span>No street names</span></button>
-    </div>
-    <p class="note" id="labelNote" style="text-align:left;margin:-6px 0 8px" hidden>Street names stay on until a CARTO key is added below.</p>
-    <details><summary>CARTO map key (for street names off)</summary>
-      <input id="cartoKey" placeholder="Paste CARTO basemaps key" autocapitalize="off" autocorrect="off" spellcheck="false">
-      <p>Free, no account: get one at carto.com/basemaps/apikey. Stored on this phone.</p>
-    </details>
-    <details><summary>Street View key</summary>
+<section class="screen" id="settings"><div class="pad"><div class="head"><h1>Settings</h1><button class="quiet" id="setBack" type="button">Done</button></div>
+<div id="fields"></div><div id="keySlot"><details id="keyBox"><summary>Google Maps key</summary>
       <input id="key" placeholder="Paste Google API key" autocapitalize="off" autocorrect="off" spellcheck="false">
       <button class="quiet" id="testKey" type="button">Test the key</button>
       <div id="keyTestPano" hidden></div>
       <iframe id="keyTest" hidden title="Street View key test"></iframe>
       <p id="keyTestMsg"></p>
-      <p>Only needed for Staged mode. Stored on this phone. The test shows the same compass-locked view the game uses.</p>
-    </details>
-    <p id="err" role="alert"></p>
-    <div id="contBox" hidden>
-      <button class="secondary" id="contBtn" type="button"></button>
-      <p class="note" style="text-align:left;margin:4px 0 8px">Or start a new journey from here:</p>
-    </div>
-    <div id="tiers"></div>
-    <div class="hist" id="hist" hidden></div>
-    <p class="note" id="build" style="margin-top:22px"></p>
-  </div>
-</section>
+      <p>Needed for all modes. Stored on this phone. The test shows the same compass-locked view the game uses.</p>
+    </details></div><button class="quiet" id="setReset" type="button">Reset all settings</button></div></section>
+<section class="screen" id="setup"><div class="pad"><div class="head"><h1>Custom round</h1><button class="quiet" id="setupDone" type="button">Done</button></div><div id="opts"></div></div></section>
+<section class="screen on" id="home"><div class="pad">
+<div class="head"><h1>Dead Reckoning</h1><button class="icon" id="setOpen" type="button" aria-label="Settings">⚙</button></div>
+<div id="keyHome"></div>
+<div id="contBox" hidden><button class="secondary" id="contBtn" type="button"></button><p class="note">Or start a new journey:</p></div>
+<div class="seg" id="seg"><button data-mode="classic">Classic</button><button data-mode="staged">Staged</button><button data-mode="custom">Custom</button></div>
+<button class="sum" id="setupOpen" type="button"></button>
+<p id="err" role="alert"></p><div id="tiers"></div>
+<div class="hist" id="hist" hidden></div>
+<details><summary>How to play</summary><p>Walk to the destination without seeing where you are. You score more the closer you finish, and less if you are slower than par. You can lock your phone while you walk.</p></details>
+<p class="note" id="build"></p>
+</div></section>
 
 <section class="screen" id="next">
   <div class="pad">
@@ -151,6 +145,7 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
     </div>
     <p id="nextErr" role="alert"></p>
     <div id="nextTiers"></div>
+    <button class="secondary" id="nextHome" type="button">Walk home</button>
     <button class="quiet" id="nextBack" type="button">Back</button>
   </div>
 </section>
@@ -165,7 +160,7 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
     <div id="clock">0:00</div>
     <div class="meta"><b id="gMax"></b><br><span id="gDist"></span><br><span id="gps">GPS: waiting</span></div>
   </div>
-  <div class="map" id="gmap"></div>
+  <div class="note" id="detStat" role="status"></div><div class="map" id="gmap"></div>
   <div class="map dr" id="dr">
     <p id="drText"></p>
     <div class="dial"><span class="n" id="north">N</span><div class="needle" id="needle"></div></div>
@@ -185,7 +180,7 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
     <button class="quiet" id="resetView">Reset map view</button>
     <button class="quiet" id="quitBtn">Abandon round</button>
     <div class="note" id="legNote" hidden></div>
-    <div class="note">You can lock your phone while you walk. Open it to check, and tap Log when you arrive.</div>
+    <div class="note" id="lockNote"></div>
   </div>
 </section>
 
@@ -198,10 +193,9 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
   <div class="foot"><button class="primary" id="nextBtn">Next leg · choose a direction</button><button class="primary" id="homeBtn">Walk home</button><button class="secondary" id="again">Play again</button></div>
 </section>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 /* =====================================================================
-   DEAD RECKONING (Build 12): handoff notes
+   DEAD RECKONING (Build 17): handoff notes
    =====================================================================
    WHAT IT IS
    A single-file web app (no build step) for iPhone Safari. The game picks a
@@ -222,7 +216,8 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
               Stage 3 (within 50 m): Street View of the destination, locked to the
               phone's compass.
    Walk home  Offered after any round. Destination is where that round started.
-              Begins at stage 2 (no map).
+              No map or Street View; finishes by itself within CFG.homeArriveM.
+             The journey is cleared only when this walk is scored.
    Stage changes are evaluated on each GPS fix, so the phone can be locked while
    walking: the stage updates when it is next opened and a good fix arrives.
 
@@ -254,19 +249,16 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
    also ends. Being faster than par earns nothing extra.
 
    STATE
-   localStorage key "deadreckoning.v1" holds {active, history[], mode, guide, key, labels, cartoKey,
+   localStorage key "deadreckoning.v1" holds {active, history[], mode, guide, key, labels, gmaps,
    journey}. journey = {origin, legs[{path[{lat,lng,t}] (5 decimals), end}]}.
    active = {mode, stage 1-3, zone, zc, start, target, D, max, par, limit,
    startedAt, path[], last, frozen?, home?, j?{n, origin, dir, side, note}}. Only the newest history entry keeps
    its GPS path (older trails are dropped to protect storage).
 
    EXTERNAL SERVICES
-   Leaflet 1.9.4 (cdnjs) with OpenStreetMap tiles: the maps. With the home-screen
-   "Street names" toggle off and a CARTO key entered, CARTO light_nolabels tiles are
-   used instead (CARTO now requires a free key; keyless tiles show an "API KEY
-   REQUIRED" watermark, so without a key the map stays on OSM). (this
-   removes all map text, not just street names). The setting applies from the next
-   round's map; it does not affect Street View.
+   Google Maps JavaScript API: both maps (raster, so JSON styles can hide all
+   labels) and Street View. Routes API (walking) and Elevation: par, max points
+   and time home, falling back to straight-line estimates if they fail.
    Overpass API mirrors: walkable-path data used to choose destinations.
    Google Maps Platform, one API key restricted in Google Cloud Console to the
    HTTP referrer https://<user>.github.io/* and to these APIs:
@@ -286,10 +278,7 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
    - "Explored" ground is estimated from the tracked fixes joined by straight lines;
      a leg walked with the screen off is a guess, so it gets a wider corridor.
    - Abandoning a journey leg leaves the journey on the home screen's Continue button.
-   - OpenStreetMap's tile servers are for light use; heavy use needs another
-     tile provider.
    - No cheat protection: another map app still works.
-   - Leaflet is loaded without a subresource-integrity hash.
 
    MANUAL TEST CHECKLIST
    Classic round to full marks; staged round through all three stages; walk home;
@@ -299,16 +288,25 @@ details input{display:block;width:100%;margin:10px 0 6px;padding:10px;border:1px
    resumes); staged mode with a wrong key (the key test shows Google's error).
    ===================================================================== */
 /* ---------- config (all tuning values live here) ---------- */
+// Gameplay values a future settings panel can change (read at time of use).
+const CFG={
+  arriveM:25,                      // full marks within this distance
+  zoneFrac:.2, zoneMinM:100,       // zone radius: share of leg distance, with a minimum
+  zoneOffsetFrac:.4,               // how far the target can sit from the zone centre
+  walkMps:1.2, climbM:7,            // walking speed; extra metres of effort per metre climbed
+  limitFactor:2, latePenalty:.5, mPerPt:5, t1:500, t2:1000, t3:2000,
+  detourN:2, detourR:40, detourOff:.2, detourCost:.2,
+  svM:50,                          // Street View unlocks inside this distance
+  panoM:40,                        // a destination may move this far to sit on Street View imagery
+  homeArriveM:30, homeAccM:30,     // walk home finishes itself: distance and GPS accuracy needed
+  lightRedM:150, lightGreenM:75,   // light: red beyond the first, green inside the second, else orange
+  blinkFastMs:350, blinkSlowMs:1800, blinkSolidM:12 // under about 3 flashes a second
+};
 const TIERS=[{m:500,name:'Short'},{m:1000,name:'Medium'},{m:2000,name:'Long'}];
-const ARRIVE_M=25;                 // finishing inside this distance earns full marks
-const maxFor=D=>Math.round(D/5);   // max points: 1 per 5 m of straight-line distance
-const parFor=D=>Math.max(120,Math.round(D*1.3/1.2/60)*60); // par seconds: 1.3x detour at 1.2 m/s
+const maxFor=D=>Math.round(D/CFG.mPerPt);   // max points: 1 per 5 m of straight-line distance
+const parFor=D=>Math.max(120,Math.round(D*1.3/CFG.walkMps/60)*60); // par seconds: 1.3x detour at 1.2 m/s
 const LIMIT_FACTOR=2;              // round ends at par x this; time factor falls to 0.5 by then
-const timeMult=(t,par,limit)=>t<=par?1:Math.max(.5,1-.5*(t-par)/(limit-par)); // no bonus for being fast
-const ZONE_FRAC=.2, ZONE_MIN_M=100; // staged mode: zone radius is 20% of the distance, at least 100 m
-const ZONE_OFFSET_FRAC=.4;         // the true target sits up to 40% of the radius from the circle centre,
-                                   // so entering the circle always leaves you more than SV_M (+10 m margin) away
-const SV_M=50;                     // Street View unlocks inside this distance (staged mode, walk home)
+const timeMult=(t,par,limit)=>t<=par?1:Math.max(1-CFG.latePenalty,1-CFG.latePenalty*(t-par)/(limit-par)); // no bonus for being fast
 const WEDGE_HALF_DEG=45;           // journey legs: each direction option is a 90 degree wedge (axis plus or minus this)
 const ORIGIN_MIN_M=100;            // within this of the origin, "closer" and "around" have no meaning
 const CORR_MIN_M=150;              // ground within this distance of the walked trail counts as explored
@@ -320,10 +318,9 @@ const FIX_MAX_ACC_M=100;           // fixes worse than this are ignored entirely
 const FIX_STALE_MS=30000;          // stage changes ignore fixes older than this
 const LIVE_STALE_MS=15000;         // the live distance shows "..." if the fix is older than this
 const GAP_MS=60000;                // a pause in tracking longer than this is drawn dotted on the result map
-const BLINK_FAST_MS=350, BLINK_SLOW_MS=1800, BLINK_SOLID_M=12; // metal-detector light (kept under about 3 flashes a second)
 const DECL=12.7;                   // magnetic declination for Sydney, degrees east (drifts slowly)
 const KEY='deadreckoning.v1';
-const BUILD='12';
+const BUILD='17';
 
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -337,7 +334,7 @@ function show(id){document.querySelectorAll('.screen').forEach(e=>e.classList.to
 
 let S={active:null,history:[]};
 try{S=JSON.parse(localStorage.getItem(KEY))||S;}catch(e){}
-S.labels=S.labels!==false;S.mode=S.mode||'classic';S.guide=S.guide||'number';S.key=S.key||'';S.cartoKey=S.cartoKey||'';S.history=S.history||[];S.journey=S.journey||null;
+S.labels=S.labels!==false;S.mode=S.mode||'classic';S.guide=S.guide||'number';S.key=S.key||'';S.sv=S.sv??S.mode==='staged';S.dest=S.dest||(S.mode==='staged'?'zone':'pin');S.det=!!S.det;S.timed=S.timed??true;S.cfg=S.cfg||{};if(!S.gmaps){S.gmaps=1;S.labels=false;}delete S.cartoKey;S.history=S.history||[];S.journey=S.journey||null;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
 
 /* ---------- location ---------- */
@@ -402,18 +399,21 @@ async function overpass(q){
   }
   throw new Error('OpenStreetMap data servers failed. '+errs.join(' | '));
 }
-async function hasPano(p){
-  try{
-    const r=await fetch('https://maps.googleapis.com/maps/api/streetview/metadata?location='+p.lat+','+p.lng+'&radius=40&source=outdoor&key='+encodeURIComponent(S.key));
-    const j=await r.json();return j.status!=='ZERO_RESULTS';
-  }catch(e){return true;} // cannot check: accept
+// Returns the panorama's own position and id, or null if there is none. Throws if it cannot be checked.
+async function panoAt(p){
+  let j;
+  try{j=await(await fetch('https://maps.googleapis.com/maps/api/streetview/metadata?location='+p.lat+','+p.lng+'&radius='+CFG.panoM+'&source=outdoor&key='+encodeURIComponent(S.key))).json();}
+  catch(e){throw new Error('Could not check Street View coverage. Check your connection and try again.');}
+  if(j.status==='ZERO_RESULTS')return null;
+  if(j.status!=='OK')throw new Error('Could not check Street View coverage ('+j.status+'). Enable the Street View Static API for your key.');
+  return{lat:j.location.lat,lng:j.location.lng,pano:j.pano_id};
 }
 // spec (journey legs only): {axis, accept(node), covered(node)}. axis = wedge centre bearing in degrees (null = any direction).
 // Returns {p, overlapped} or null. overlapped=true means only already-explored ground was found.
 async function pickTarget(s,D,staged,spec){
   spec=spec||{};
   const F='[highway~"^(footway|pedestrian|residential|living_street|path|tertiary|unclassified|cycleway)$"][access!~"private|no"]';
-  const tries=spec.axis!=null?3:2;
+  const tries=staged||spec.axis!=null?3:2;
   let fallback=null;
   for(let attempt=0;attempt<tries;attempt++){  // automatic redraws before giving up
     const cands=Array.from({length:10},()=>dest(s,spec.axis!=null?rad(spec.axis+(Math.random()*2-1)*(WEDGE_HALF_DEG-5)):Math.random()*2*Math.PI,D));
@@ -427,21 +427,146 @@ async function pickTarget(s,D,staged,spec){
       if(best){const d=dist(s,best);if(d>D*.75&&d<D*1.25&&(!spec.accept||spec.accept(best)))ok.push(best);}
     }
     const clean=spec.covered?ok.filter(p=>!spec.covered(p)):ok;
-    for(const p of clean){if(!staged||await hasPano(p))return{p,overlapped:false};}
-    if(!fallback&&spec.covered)for(const p of ok){if(!staged||await hasPano(p)){fallback=p;break;}}
+    // staged: move the target onto the imagery, then recheck the leg rules against the new spot
+    const usable=async p=>{
+      if(!staged)return p;
+      const q=await panoAt(p);
+      return q&&(!spec.accept||spec.accept(q))?q:null;
+    };
+    for(const p of clean){const q=await usable(p);if(q&&(!spec.covered||!spec.covered(q)))return{p:q,overlapped:false};}
+    if(!fallback&&spec.covered)for(const p of ok){const q=await usable(p);if(q){fallback=q;break;}}
   }
   return fallback?{p:fallback,overlapped:true}:null;
 }
 
 /* ---------- maps ---------- */
-function mkMap(id){
-  const m=L.map(id,{zoomControl:false,attributionControl:true});
-  if(S.labels||!S.cartoKey)L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
-  else L.tileLayer('https://basemaps.cartocdn.com/rastertiles/light_nolabels/{z}/{x}/{y}.png?key='+encodeURIComponent(S.cartoKey),{maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(m);
-  return m;
+const ll=p=>({lat:p.lat,lng:p.lng});   // Google rejects points with extra properties
+async function mkMap(id){
+  await loadMaps();await google.maps.importLibrary('maps');
+  const el=$('#'+id);el.innerHTML='';
+  return new google.maps.Map(el,{center:{lat:0,lng:0},zoom:15,renderingType:'RASTER',disableDefaultUI:true,clickableIcons:false,gestureHandling:'greedy',
+    styles:S.labels?[]:[{elementType:'labels',stylers:[{visibility:'off'}]}]});
 }
-const pin=(p,cls,label)=>L.marker([p.lat,p.lng],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="pin ${cls}">${label?`<i>${label}</i>`:''}</div>`})});
+function pin(m,p,cls,label){
+  const o=new google.maps.OverlayView(),d=document.createElement('div');
+  d.style.position='absolute';d.innerHTML=`<div class="pin ${cls}">${label?`<i>${label}</i>`:''}</div>`;
+  o.onAdd=()=>o.getPanes().floatPane.appendChild(d);
+  o.draw=()=>{const q=o.getProjection().fromLatLngToDivPixel(new google.maps.LatLng(p.lat,p.lng));d.style.left=q.x+'px';d.style.top=q.y+'px';};
+  o.onRemove=()=>d.remove();o.setMap(m);
+}
+const circle=(m,c,radius,w,op)=>new google.maps.Circle({map:m,center:ll(c),radius,strokeColor:'#D4147A',strokeWeight:w,fillColor:'#D4147A',fillOpacity:op,clickable:false});
+const line=(m,u,v,color,w,dash)=>new google.maps.Polyline({map:m,path:[ll(u),ll(v)],strokeColor:color,strokeWeight:w,strokeOpacity:dash?0:1,
+  icons:dash?[{icon:{path:'M 0,-1 0,1',strokeOpacity:1,scale:w},offset:'0',repeat:dash}]:[]});
+function fit(m,pts,pad){const b=new google.maps.LatLngBounds();pts.forEach(p=>b.extend(ll(p)));m.fitBounds(b,pad);}
 let gm=null,rm=null;
+
+/* ---------- walking estimate (Routes and Elevation) ---------- */
+let estErr='';
+async function walkEst(a,b,via=[]){
+  estErr='';
+  const at=p=>({location:{latLng:{latitude:p.lat,longitude:p.lng}}});
+  let m,path;
+  try{
+    const res=await fetch('https://routes.googleapis.com/directions/v2:computeRoutes',{method:'POST',signal:AbortSignal.timeout(8000),
+      headers:{'Content-Type':'application/json','X-Goog-Api-Key':S.key,'X-Goog-FieldMask':'routes.distanceMeters,routes.polyline'},
+      body:JSON.stringify({origin:at(a),destination:at(b),intermediates:via.map(at),travelMode:'WALK',polylineEncoding:'GEO_JSON_LINESTRING'})});
+    const j=await res.json();
+    if(!res.ok||!j.routes)throw new Error(j.error?j.error.message:'no route');
+    m=j.routes[0].distanceMeters;path=j.routes[0].polyline.geoJsonLinestring.coordinates.map(c=>({lat:c[1],lng:c[0]}));
+  }catch(e){estErr='Routes API: '+e.message;return null;}
+  let up=0;
+  try{
+    await loadMaps();
+    const lib=await google.maps.importLibrary('elevation'),step=Math.ceil(path.length/500);
+    const res=await new lib.ElevationService().getElevationAlongPath({path:path.filter((p,i)=>i%step===0||i===path.length-1),samples:Math.min(256,Math.ceil(m/30)+2)});
+    res.results.forEach((x,i,all)=>{if(i)up+=Math.max(0,x.elevation-all[i-1].elevation);});
+  }catch(e){estErr='Elevation API: '+e.message;}
+  return{m,up};
+}
+async function plan(a,b,D,via){
+  const w=await walkEst(a,b,via);
+  if(!w)return{par:parFor(D),max:maxFor(D)};
+  const effort=w.m+w.up*CFG.climbM;
+  return{par:Math.max(120,Math.round(effort/CFG.walkMps/60)*60),max:maxFor(effort)};
+}
+
+/* ---------- options, settings, detours ---------- */
+// [key, label, step, unit]; a % unit means the stored share is shown times 100
+const GROUPS=[['Zone',0,[['zoneFrac','Size, of distance',5,'%'],['zoneMinM','Smallest size',10,'m'],['zoneOffsetFrac','Off-centre, of radius',5,'%']]],
+['Detours',0,[['detourN','How many',1,''],['detourR','Radius',5,'m'],['detourOff','Sideways offset',5,'%'],['detourCost','Cost of a miss',5,'%']]],
+['Light',1,[['lightRedM','Red beyond',10,'m'],['lightGreenM','Green within',5,'m'],['blinkFastMs','Fast flash',50,'ms'],['blinkSlowMs','Slow flash',100,'ms'],['blinkSolidM','Solid within',1,'m']]],
+['Street View',1,[['svM','Opens within',5,'m'],['panoM','Destination can move',5,'m']]],
+['Finishing',1,[['arriveM','Full marks within',5,'m'],['homeArriveM','Home finishes within',5,'m'],['homeAccM','Home GPS accuracy',5,'m']]],
+['Time and points',0,[['walkMps','Walking speed',.1,'m/s'],['climbM','Effort per metre climbed',1,'m'],['limitFactor','Time limit, × par',.5,''],['latePenalty','Largest late penalty',5,'%'],['mPerPt','Metres per point',1,'m']]],
+['Distances',0,[['t1','Short',100,'m'],['t2','Medium',100,'m'],['t3','Long',100,'m']]]];
+const FLD=Object.fromEntries(GROUPS.flatMap(g=>g[2]).map(x=>[x[0],x]));
+const DEF={...CFG},ZERO=['zoneFrac','zoneOffsetFrac','detourOff','detourCost','climbM','latePenalty','detourN'];
+const PRESET={classic:{dest:'pin',sv:false,det:false,timed:true},staged:{dest:'zone',sv:true,det:false,timed:true}};
+function applyCfg(){Object.assign(CFG,DEF,S.cfg);TIERS.forEach((t,i)=>t.m=CFG['t'+(i+1)]);}
+function setVal(k,v){
+  v=+v.toFixed(4);
+  if(!(v>=0&&(v>0||ZERO.includes(k)))||(k==='limitFactor'&&v<=1)||(k==='detourN'&&(v>6||v%1))||(k==='lightGreenM'&&v>CFG.lightRedM)||(k==='lightRedM'&&v<CFG.lightGreenM))return;
+  if(v===DEF[k])delete S.cfg[k];else S.cfg[k]=v;
+  applyCfg();save();
+}
+const scale=k=>FLD[k][3]==='%'?100:1;
+function stepRow(k){
+  const[,n,,u]=FLD[k],chg=k in S.cfg;
+  return`<div class="row${chg?' chg':''}" data-k="${k}"><span>${n}${chg?' <button class="quiet" data-d="0" aria-label="Reset">↺</button>':''}</span><div class="step"><button data-d="-1" aria-label="Less">−</button><input type="number" inputmode="decimal" aria-label="${n}" value="${+(CFG[k]*scale(k)).toFixed(2)}"><button data-d="1" aria-label="More">+</button><small>${u}</small></div></div>`;
+}
+function renderFields(){
+  const open=[...($('#fields').querySelectorAll?.('details[open]')??[])].map(d=>d.dataset.g);
+  $('#fields').innerHTML=GROUPS.map(([g,now,list])=>`<details data-g="${g}"${open.includes(g)?' open':''}><summary>${g} <small>${now?'applies now':'next round'}</small></summary>${list.map(x=>stepRow(x[0])).join('')}</details>`).join('');
+}
+function renderOpts(){
+  const seg=(k,n,o)=>`<p class="lab">${n}</p><div class="seg">${o.map(([v,t])=>`<button data-k="${k}" data-v="${v}" class="${S[k]===v?'on':''}" aria-pressed="${S[k]===v}">${t}</button>`).join('')}</div>`;
+  const sw=(k,n)=>`<div class="row"><span>${n}</span><button class="sw" role="switch" aria-label="${n}" aria-checked="${!!S[k]}" data-k="${k}"></button></div>`;
+  $('#opts').innerHTML=seg('dest','Destination on the map',[['pin','Pin'],['zone','Zone'],['none','Hidden']])
+    +(S.dest==='pin'?'':seg('guide','Guidance',[['number','Number'],['light','Light'],['frozen','Fixed'],['none','None']]))
+    +sw('sv','Street View finish')+sw('det','Detours')+(S.det?stepRow('detourN'):'')+sw('timed','Time limit')+sw('labels','Street names');
+}
+function renderMode(){
+  const m=Object.keys(PRESET).find(k=>Object.entries(PRESET[k]).every(([a,v])=>S[a]===v)&&(k==='classic'||S.guide!=='none'))||'custom';
+  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
+  $('#setupOpen').textContent=[{pin:'Pin',zone:'Zone',none:'Hidden destination'}[S.dest],S.dest!=='pin'&&{number:'Number',light:'Light',frozen:'Fixed bearing',none:'No guidance'}[S.guide],S.sv&&'Street View',S.det&&CFG.detourN+' detours'].filter(Boolean).join(', ')+'  ›';
+  // the key box sits on Home until a key is saved
+  const box=$('#keyBox');$(S.key?'#keySlot':'#keyHome').appendChild?.(box);if(!S.key)box.open=true;
+}
+const openSetup=()=>{renderOpts();show('setup');};
+const goHome=()=>{renderHome();show('home');};
+function onStep(e,again){
+  const row=e.target.closest('[data-k]'),d=e.target.dataset.d;if(d===undefined||!row)return false;
+  const k=row.dataset.k;setVal(k,d==='0'?DEF[k]:CFG[k]+d*FLD[k][2]/scale(k));again();return true;
+}
+$('#fields').onclick=e=>{onStep(e,renderFields);};
+$('#fields').onchange=e=>{const k=e.target.closest('[data-k]').dataset.k;setVal(k,parseFloat(e.target.value)/scale(k));renderFields();};
+$('#opts').onclick=e=>{
+  if(onStep(e,renderOpts))return;
+  const b=e.target.closest('button');if(!b)return;
+  const k=b.dataset.k;S[k]=b.dataset.v??!S[k];
+  S.custom={dest:S.dest,guide:S.guide,sv:S.sv,det:S.det,timed:S.timed,labels:S.labels};save();renderOpts();
+};
+$('#opts').onchange=e=>{setVal('detourN',parseFloat(e.target.value));renderOpts();};
+$('#seg').onclick=e=>{
+  const m=e.target.closest('button')?.dataset.mode;if(!m)return;
+  if(m==='custom'){Object.assign(S,S.custom);save();openSetup();return;}
+  Object.assign(S,PRESET[m]);if(m==='staged'&&S.guide==='none')S.guide='number';save();renderHome();
+};
+$('#setupOpen').onclick=openSetup;$('#setupDone').onclick=goHome;
+$('#setOpen').onclick=()=>{renderFields();show('settings');};
+$('#setBack').onclick=goHome;
+$('#setReset').onclick=()=>{S.cfg={};applyCfg();save();renderFields();};
+
+async function makeDetours(s,end){
+  if(!S.det||!CFG.detourN)return[];
+  const L=dist(s,end),b=rad(bearing(s,end)),out=[];
+  const raw=Array.from({length:CFG.detourN},(_,i)=>dest(dest(s,b,L*(i+1)/(CFG.detourN+1)),b+(i%2?-1:1)*Math.PI/2,L*CFG.detourOff));
+  const j=await overpass('[out:json][timeout:25];('+raw.map(p=>`way(around:150,${p.lat},${p.lng})[highway~"^(footway|pedestrian|residential|living_street|path|tertiary|unclassified|cycleway)$"][access!~"private|no"];`).join('')+');out geom;');
+  const nodes=j.elements.flatMap(w=>(w.geometry||[]).map(g=>({lat:g.lat,lng:g.lon})));
+  for(const p of raw){let best=null,d=150;for(const q of nodes){const x=dist(p,q);if(x<d){d=x;best=q;}}if(best)out.push({...best,r:CFG.detourR,hit:false});}
+  return out;
+}
+function detText(){const a=S.active,n=a&&a.det?a.det.length:0;$('#detStat').textContent=n?'Detours passed: '+a.det.filter(x=>x.hit).length+' of '+n+(a.det.every(x=>x.hit)?' ✓':''):'';}
 
 /* ---------- compass ---------- */
 const PTS=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
@@ -492,14 +617,15 @@ function restartBlink(){clearTimeout(blinkTimer);blinkLoop();}
 function blinkLoop(){          // slow when far, faster when close, solid inside about 12 m
   const a=S.active,el=$('#light');
   if(!a||a.stage<2||S.guide!=='light'){el.classList.remove('on');return;}
-  if(curDist!=null&&curDist<=BLINK_SOLID_M){el.classList.add('on');blinkTimer=setTimeout(blinkLoop,400);return;}
-  const far=Math.max(120,a.zone),t=curDist==null?1:Math.min(1,Math.max(0,(curDist-BLINK_SOLID_M)/(far-BLINK_SOLID_M)));
+  el.style.setProperty('--c',curDist==null?'#5E6B68':curDist>CFG.lightRedM?'#D7261E':curDist>=CFG.lightGreenM?'#F28C00':'#1E9E4A');
+  if(curDist!=null&&curDist<=CFG.blinkSolidM){el.classList.add('on');blinkTimer=setTimeout(blinkLoop,400);return;}
+  const far=Math.max(120,a.zone),t=curDist==null?1:Math.min(1,Math.max(0,(curDist-CFG.blinkSolidM)/(far-CFG.blinkSolidM)));
   el.classList.add('on');setTimeout(()=>el.classList.remove('on'),110);
-  blinkTimer=setTimeout(blinkLoop,BLINK_FAST_MS+t*(BLINK_SLOW_MS-BLINK_FAST_MS));
+  blinkTimer=setTimeout(blinkLoop,CFG.blinkFastMs+t*(CFG.blinkSlowMs-CFG.blinkFastMs));
 }
 
 /* ---------- Street View that follows the compass (Maps JavaScript API) ---------- */
-const embedSrc=(key,p)=>'https://www.google.com/maps/embed/v1/streetview?key='+encodeURIComponent(key)+'&location='+p.lat+','+p.lng+'&fov=100';
+const embedSrc=(key,p)=>'https://www.google.com/maps/embed/v1/streetview?key='+encodeURIComponent(key)+(p.pano?'&pano='+p.pano:'&location='+p.lat+','+p.lng)+'&fov=100';
 function loadMaps(){
   if(mapsReady)return mapsReady;
   mapsReady=new Promise((res,rej)=>{
@@ -516,7 +642,7 @@ function loadMaps(){
   return mapsReady;
 }
 function useEmbed(note){
-  const a=S.active;if(!a||!S.key)return;
+  const a=S.active;if(!a||!S.key||a.stage!==3)return;
   panoOK=false;$('#svPano').style.display='none';
   $('#sv').style.display='block';$('#sv').setAttribute('src',embedSrc(S.key,a.target));
   if(note)$('#svNote').textContent+=' '+note;
@@ -526,15 +652,16 @@ async function showPano(a){
   try{
     await loadMaps();
     const lib=google.maps.importLibrary?await google.maps.importLibrary('streetView'):google.maps;
-    const r=await new lib.StreetViewService().getPanorama({location:{lat:a.target.lat,lng:a.target.lng},radius:60,source:'outdoor'});
+    const r=await new lib.StreetViewService().getPanorama(a.target.pano?{pano:a.target.pano}:{location:{lat:a.target.lat,lng:a.target.lng},radius:CFG.panoM,source:'outdoor'});
+    if(S.active!==a)return;
     $('#sv').style.display='none';$('#svPano').style.display='block';
     pano=new lib.StreetViewPanorama($('#svPano'),{
       pano:r.data.location.pano,pov:{heading:heading||0,pitch:0},
-      disableDefaultUI:true,clickToGo:false,linksControl:false,addressControl:false,
+      disableDefaultUI:true,showRoadLabels:S.labels,clickToGo:false,linksControl:false,addressControl:false,
       fullscreenControl:false,motionTracking:false,motionTrackingControl:false,zoomControl:false,panControl:false
     });
     panoOK=true;smooth=null;syncPano();renderLock();
-  }catch(e){useEmbed('(Standard view, no compass lock: '+(e&&e.message?e.message:'Maps JavaScript API unavailable')+'. Enable the Maps JavaScript API for your key.)');}
+  }catch(e){if(S.active===a)useEmbed('(Standard view, no compass lock: '+(e&&e.message?e.message:'Maps JavaScript API unavailable')+'. Enable the Maps JavaScript API for your key.)');}
 }
 function syncPano(){
   if(!pano||!panoOK||!lockOn||heading==null)return;
@@ -554,36 +681,37 @@ let watchId=null,timer=null,finishing=false;
 
 async function begin(m){
   const key=$('#key').value.trim();S.key=key;save();$('#err').textContent='';
-  if(S.mode==='staged'&&!key){$('#err').textContent='Staged mode needs a Google key. Open "Street View key" below and paste it in.';return;}
-  if(S.mode==='staged')askCompass();          // the permission prompt must start from the tap
+  if(!key){$('#err').textContent='Add your Google key first. Open "Google Maps key" below and paste it in.';return;}
+  if(S.guide!=='none'&&S.dest!=='pin')askCompass();          // the permission prompt must start from the tap
   show('busy');$('#busyMsg').textContent='Finding your location…';
   try{
     const s=await getFix();
     $('#busyMsg').textContent='Choosing a destination…';
-    const r=await pickTarget(s,m,S.mode==='staged');
+    const r=await pickTarget(s,m,S.sv);
     if(!r)throw new Error('No suitable destination turned up this time. Tap a distance to draw again.');
     S.journey={origin:{lat:s.lat,lng:s.lng},legs:[]};
-    makeActive(s,r.p,{n:1,origin:S.journey.origin});
+    await makeActive(s,r.p,{n:1,origin:S.journey.origin});
   }catch(e){
     S.active=null;save();show('home');
     $('#err').textContent=e&&e.code===1?'Location is blocked. Go to Settings › Privacy › Location Services › Safari Websites and allow it.':(e.message||'Something went wrong.');
   }
 }
 
-function makeActive(s,t,j){
-  const D=dist(s,t),par=parFor(D);
-  const zone=Math.max(ZONE_MIN_M,Math.round(D*ZONE_FRAC)),zc=S.mode==='staged'?dest(t,Math.random()*2*Math.PI,Math.random()*ZONE_OFFSET_FRAC*zone):t;
-  S.active={mode:S.mode,stage:1,zone,zc,start:{lat:s.lat,lng:s.lng},target:t,D,max:maxFor(D),par,limit:par*LIMIT_FACTOR,startedAt:Date.now(),path:[s],last:s,j};
+async function makeActive(s,t,j){
+  const D=dist(s,t),_=0;
+  const zone=Math.max(CFG.zoneMinM,Math.round(D*CFG.zoneFrac)),zc=S.dest!=='pin'?dest(t,Math.random()*2*Math.PI,Math.random()*Math.max(0,Math.min(CFG.zoneOffsetFrac*zone,zone-CFG.svM-10))):t;
+  const det=await makeDetours(s,zc||t),{par,max}=await plan(s,t,D,det);
+  S.active={mode:S.dest==='pin'?'classic':'staged',dest:S.dest,sv:S.sv,timed:S.timed,noGuide:S.guide==='none',det,stage:1,zone,zc,start:{lat:s.lat,lng:s.lng},target:t,D,max,par,limit:S.timed?par*CFG.limitFactor:1e9,startedAt:Date.now(),path:[s],last:s,j};
   save();enterGame();
 }
 
 /* ---------- journey legs after the first ---------- */
 async function beginLeg(dir,D){
-  const J=S.journey,staged=S.mode==='staged';
+  const J=S.journey,staged=S.sv;
   if(!J||!J.legs.length)return;
   $('#nextErr').textContent='';
-  if(staged&&!S.key){$('#nextErr').textContent='Staged mode needs a Google key. Add it on the home screen.';return;}
-  if(staged)askCompass();                      // the permission prompt must start from the tap
+  if(!S.key){$('#nextErr').textContent='A Google key is needed. Add it on the home screen.';return;}
+  if(S.guide!=='none'&&S.dest!=='pin')askCompass();                      // the permission prompt must start from the tap
   show('busy');$('#busyMsg').textContent='Finding your location…';
   try{
     const s=await getFix(),O=J.origin,dO=dist(O,s),b0=bearing(O,s),inside=dO<ORIGIN_MIN_M;
@@ -603,16 +731,16 @@ async function beginLeg(dir,D){
       if(r1&&!r1.overlapped){res=r1;side=sd.side;}
       else{
         const r2=await pickTarget(s,D,staged,mk(axisOf(sd.other),null));
-        if(r2&&!r2.overlapped){res=r2;side=sd.other;note='No walkable destination on the less-covered side, so this leg goes the other way.';}
+        if(r2&&!r2.overlapped){res=r2;side=sd.other;note='No new ground turned up on the less-covered side, so this leg goes the other way.';}
         else if(r1){res=r1;side=sd.side;}
         else if(r2){res=r2;side=sd.other;}
       }
-      if(res&&res.overlapped)note=(sd.ov>OVERLAP_WARN?'Both sides overlap ground you have already covered, so this leg takes the less-covered side.':'Some overlap with ground you have already covered was unavoidable on this leg.');
+      if(res&&res.overlapped)note=side!==sd.side?'No destination turned up on the less-covered side, so this leg goes the other way, over some ground you have already covered.':(sd.ov>OVERLAP_WARN?'Both sides overlap ground you have already covered, so this leg takes the less-covered side.':'Some overlap with ground you have already covered was unavoidable on this leg.');
     }else{
       res=await pickTarget(s,D,staged,dir==='further'?mk(inside?null:b0,'out'):mk(b0+180,'in'));
     }
     if(!res)throw new Error('No walkable destination turned up '+(dir==='around'?'around the start':dir==='closer'?'closer to the start':'further out')+' at that distance. Try another direction or distance.');
-    makeActive(s,res.p,{n:J.legs.length+1,origin:O,dir,side,note});
+    await makeActive(s,res.p,{n:J.legs.length+1,origin:O,dir,side,note});
   }catch(e){
     S.active=null;save();show('next');
     $('#nextErr').textContent=e&&e.code===1?'Location is blocked. Go to Settings › Privacy › Location Services › Safari Websites and allow it.':(e.message||'Something went wrong.');
@@ -623,10 +751,13 @@ function showNext(){
   const J=S.journey;if(!J||!J.legs.length)return;
   const last=J.legs[J.legs.length-1],dO=dist(J.origin,last.end),inside=dO<ORIGIN_MIN_M;
   jDir=null;$('#nextErr').textContent='';
-  $('#nextInfo').innerHTML='Leg '+(J.legs.length+1)+'. Your last leg ended '+(inside?'at the start':'<b>'+km(dO)+' '+pt(bearing(J.origin,last.end))+'</b> of the start')+'.<br>Choose a direction, then a distance. The leg begins from wherever you are standing.';
+  $('#nextInfo').innerHTML='Leg '+(J.legs.length+1)+'. Your last leg ended '+(inside?'at the start':'<b>'+km(dO)+' '+pt(bearing(J.origin,last.end))+'</b> of the start')+'.<br>'+(inside?'':'<span id="backT">Estimating the walk back…</span><br>')+'Choose a direction, then a distance. The leg begins from wherever you are standing.';
   document.querySelectorAll('#dirSeg button').forEach(b=>{b.classList.remove('on');b.disabled=inside&&b.dataset.dir!=='further';});
-  $('#nextTiers').innerHTML=TIERS.map(t=>`<button class="tier" data-m="${t.m}"><b>${t.name} · ${km(t.m)}</b><span>up to ${maxFor(t.m)} pts · par ${Math.round(parFor(t.m)/60)} min</span></button>`).join('');
+  $('#nextTiers').innerHTML=TIERS.map(t=>`<button class="tier" data-m="${t.m}"><b>${t.name} · ${km(t.m)}</b><span>about ${maxFor(t.m)} pts · par ${Math.round(parFor(t.m)/60)} min</span></button>`).join('');
   document.querySelectorAll('#nextTiers .tier').forEach(b=>b.onclick=()=>{if(!jDir){$('#nextErr').textContent='Choose a direction first.';return;}beginLeg(jDir,+b.dataset.m);});
+  $('#nextHome').hidden=dO<60;
+  if(!inside)plan(last.end,J.origin,dO).then(p=>{const el=$('#backT');if(el)el.innerHTML='Walking back would take about <b>'+Math.round(p.par/60)+' min</b>'+(estErr.startsWith('Routes')?' (rough estimate).':' (Google Maps).');});
+  $('#nextHome').onclick=()=>beginHome({j:{origin:J.origin}});
   show('next');
 }
 $('#dirSeg').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;jDir=b.dataset.dir;$('#nextErr').textContent='';document.querySelectorAll('#dirSeg button').forEach(x=>x.classList.toggle('on',x===b));};
@@ -636,13 +767,14 @@ $('#nextBtn').onclick=showNext;
 
 function fitStart(){
   const a=S.active;if(!a||!gm)return;
-  const area=a.mode==='staged'&&a.zc,c=area?a.zc:a.target;
-  const b=L.latLngBounds([[a.start.lat,a.start.lng]]);
-  if(area)[0,90,180,270].forEach(d=>b.extend(dest(c,rad(d),a.zone)));else b.extend([c.lat,c.lng]);
-  gm.fitBounds(b,{padding:[40,40]});
+  const area=a.mode==='staged'&&a.zc&&a.dest!=='none';
+  fit(gm,[a.start,...(a.det||[]),...(a.dest==='none'?[]:area?[0,90,180,270].map(d=>dest(a.zc,rad(d),a.zone)):[a.target])],40);
 }
 function enterGame(){
   const a=S.active;show('game');
+  if(a.home)a.stage=2;
+  $('#logBtn').textContent=a.home?'Finish here instead':'Log my position';
+  $('#lockNote').textContent=a.home?'This ends by itself when you get home. If your phone was locked, open it on arrival.':'You can lock your phone while you walk. Open it to check, and tap Log when you arrive.';
   panoFor=null;pano=null;panoOK=false;smooth=null;
   $('#svPano').innerHTML='';$('#svPano').style.display='none';$('#sv').style.display='block';$('#sv').removeAttribute('src');
   const legLbl=a.j&&a.j.n>1?'Leg '+a.j.n+' · '+({closer:'Closer',further:'Further',around:'Around ('+(a.j.side==='left'?'counterclockwise':'clockwise')+')'}[a.j.dir])+' · ':'';
@@ -650,20 +782,21 @@ function enterGame(){
   const ln=$('#legNote');ln.textContent=(a.j&&a.j.note)||'';ln.hidden=!ln.textContent;
   $('#gDist').textContent=km(a.D)+' · par '+fmt(a.par);
   setStage(a.stage);
-  if(gm){gm.remove();gm=null;}
-  if(a.stage===1){
-    try{
-      gm=mkMap('gmap');
-      pin(a.start,'p-start','Start').addTo(gm);
-      if(a.mode==='staged'&&a.zc){
-        L.circle([a.zc.lat,a.zc.lng],{radius:a.zone,color:'#D4147A',weight:2,fillColor:'#D4147A',fillOpacity:.15,interactive:false}).addTo(gm);
-        pin(a.zc,'p-zone','Destination area').addTo(gm);
-      }else pin(a.target,'p-target','Destination').addTo(gm);
-      fitStart();
-    }catch(e){gm=null;$('#gmap').textContent='The map could not load ('+e.message+'). Check your connection and reload.';}
-  }
+  gm=null;$('#gmap').innerHTML='';
+  if(a.stage===1)drawStart(a);
+  detText();
   startWatch();
   clearInterval(timer);timer=setInterval(tick,500);tick();checkStage();
+}
+async function drawStart(a){
+  try{
+    const m=await mkMap('gmap');if(S.active!==a)return;gm=m;
+    pin(m,a.start,'p-start','Start');
+    (a.det||[]).forEach((x,i)=>{circle(m,x,x.r,2,.3);pin(m,x,'p-zone','Detour '+(i+1));});
+    if(a.dest==='none'){}else if(a.mode==='staged'&&a.zc){circle(m,a.zc,a.zone,2,.15);pin(m,a.zc,'p-zone','Destination area');}
+    else pin(m,a.target,'p-target','Destination');
+    fitStart();
+  }catch(e){$('#gmap').textContent='The map could not load ('+e.message+'). Check your connection and key, then reload.';}
 }
 $('#resetView').onclick=fitStart;
 
@@ -680,22 +813,25 @@ function setStage(n){
     $('#readout').style.display=live?'flex':'none';
     $('#compassBtn').hidden=compassOn;
     $('#guideBtn').textContent='Display: '+GUIDE_NAME[S.guide]+' (tap to change)';
+    if(a.noGuide&&!a.home){$('#readout').style.display='none';$('#guideBtn').hidden=true;$('#dr').style.display='none';}else $('#guideBtn').hidden=false;
     updateReadout();restartBlink();
   }
   if(n===3){
     const where=a.home?'where you started':'the destination';
-    $('#svNote').textContent=S.key?'Within about '+SV_M+' m. This is the view from '+where+'. Find where it matches.'+(a.frozen&&!live?' Bearing at zone entry: '+Math.round(a.frozen.brg)+'° '+pt(a.frozen.brg)+'.':''):'Add your Google key on the home screen to see Street View.';
+    $('#svNote').textContent=S.key?'Within about '+CFG.svM+' m. This is the view from '+where+'. Find where it matches.'+(a.frozen&&!live?' Bearing at zone entry: '+Math.round(a.frozen.brg)+'° '+pt(a.frozen.brg)+'.':''):'Add your Google key on the home screen to see Street View.';
     if(S.key&&panoFor!==a.startedAt){panoFor=a.startedAt;showPano(a);}
     renderLock();
   }
 }
 
 function checkStage(){
-  const a=S.active;if(!a||a.mode!=='staged')return;
-  if(a.last.acc>FIX_OK_ACC_M||Date.now()-a.last.t>FIX_STALE_MS)return;
-  const d=dist(a.last,a.target),dz=dist(a.last,a.zc||a.target);
-  if(a.stage===1&&dz<=a.zone){a.frozen={brg:bearing(a.last,a.target),d};a.stage=2;save();setStage(2);return;} // return: stage 2 always shows for at least one fix
-  if(a.stage===2&&d<=SV_M){a.stage=3;save();setStage(3);}
+  const a=S.active;if(!a||a.last.acc>FIX_OK_ACC_M||Date.now()-a.last.t>LIVE_STALE_MS)return;
+  const d=dist(a.last,a.target);
+  if(a.home){if(a.last.acc<=CFG.homeAccM&&d<=CFG.homeArriveM)finish('arrived');return;}
+  for(const x of a.det||[])if(!x.hit&&dist(a.last,x)<=x.r){x.hit=true;save();detText();}
+  const sv=a.sv??a.mode==='staged',kind=a.dest||(a.mode==='staged'?'zone':'pin');
+  if(sv&&a.stage<3&&d<=CFG.svM&&!(a.stage===1&&kind==='zone'&&!a.noGuide&&dist(a.last,a.zc)<=a.zone&&(a.det||[]).every(x=>x.hit))){a.stage=3;save();setStage(3);return;}
+  if(a.stage===1&&!a.noGuide&&kind!=='pin'&&(a.det||[]).every(x=>x.hit)&&(kind==='none'||dist(a.last,a.zc)<=a.zone)){a.frozen={brg:bearing(a.last,a.target),d};a.stage=2;save();setStage(2);}
 }
 
 function tick(){
@@ -726,19 +862,50 @@ async function finish(reason){
   if(finishing||!S.active)return;finishing=true;
   const a=S.active;clearInterval(timer);
   show('busy');$('#busyMsg').textContent='Logging your position…';
-  try{a.last=await getFix();}catch(e){}
+  const at=Date.now();let stale=0;
+  if(reason!=='arrived'){
+    let f=null;try{f=await getFix();}catch(e){}
+    if(f&&f.acc<=FIX_MAX_ACC_M)a.last=f;
+    else if(a.last.acc>FIX_MAX_ACC_M||at-a.last.t>LIVE_STALE_MS){
+      if(reason==='manual'){
+        finishing=false;show('game');timer=setInterval(tick,500);
+        alert('No accurate GPS fix, so nothing was logged. Move to a clearer spot and try again.');return;
+      }
+      stale=Math.max(1,Math.round((at-a.last.t)/60000));
+    }
+  }
   if(a.path[a.path.length-1]!==a.last)a.path.push(a.last);
   stopWatch();
   const E=dist(a.last,a.target);
-  const used=Math.min(a.limit,Math.round((Date.now()-a.startedAt)/1000));
-  const base=E<=ARRIVE_M?a.max:Math.max(0,a.max-E*a.max/a.D);
-  const mult=timeMult(used,a.par,a.limit);
-  const r={...a,end:a.last,E,used,mult,score:Math.round(base*mult),reason,finishedAt:Date.now()};
+  const used=Math.min(a.limit,Math.round((at-a.startedAt)/1000));
+  const base=reason==='arrived'||E<=CFG.arriveM?a.max:Math.max(0,a.max-E*a.max/a.D);
+  const missed=(a.det||[]).filter(x=>!x.hit).length,keep=Math.max(0,1-CFG.detourCost*missed);
+  const mult=a.timed===false?1:timeMult(used,a.par,a.limit);
+  const r={...a,end:a.last,E,used,mult,score:Math.round(base*mult*keep),missed,reason,stale,finishedAt:at};
+  if(a.home&&S.journey){r.trail=S.journey.legs;S.journey=null;}
   S.history.unshift(r);S.history=S.history.slice(0,50);
-  S.history.slice(1).forEach(x=>{delete x.path;}); // trails are bulky; only the latest result map needs one
+  S.history.slice(1).forEach(x=>{delete x.path;delete x.trail;}); // trails are bulky; only the latest result map needs one
   if(a.j&&!a.home&&S.journey)S.journey.legs.push({path:a.path.map(p=>({lat:+p.lat.toFixed(5),lng:+p.lng.toFixed(5),t:p.t})),end:{lat:a.last.lat,lng:a.last.lng}}); // the journey keeps every leg's trail
   S.active=null;save();
   finishing=false;showResult(r);
+}
+
+async function drawResult(r,segs){
+  rm=null;$('#rmap').innerHTML='';
+  try{
+    const m=await mkMap('rmap');if(lastResult!==r)return;rm=m;
+    const J=S.journey,prev=r.home?(r.trail||[]):(r.j&&J)?J.legs.slice(0,r.j.n-1):[];
+    prev.forEach((l,i)=>{for(let k=1;k<l.path.length;k++){const u=l.path[k-1],v=l.path[k],lost=(v.t-u.t)>GAP_MS&&dist(u,v)>40;line(m,u,v,lost?'#5E6B68':'#8FB0A3',lost?2:3,lost&&'10px');}pin(m,l.end,'p-origin','Leg '+(i+1));});
+    if(prev.length&&!r.home)pin(m,r.j.origin,'p-origin','Origin');
+    segs.forEach(({u,v,lost})=>line(m,u,v,lost?'#5E6B68':'#2F5D4C',lost?3:4,lost&&'10px'));
+    line(m,r.end,r.target,'#D4147A',2,'12px');
+    if(r.mode==='staged'&&r.zc&&!r.home)circle(m,r.zc,r.zone,1,.1);
+    (r.det||[]).forEach((x,i)=>{circle(m,x,x.r,1,x.hit?.35:0);pin(m,x,'p-zone',(x.hit?'✓ ':'Missed ')+(i+1));});
+    if(!r.home)pin(m,r.start,'p-start','Start');
+    pin(m,r.target,'p-target',r.home?'Home':'Destination');
+    pin(m,r.end,'p-end','You');
+    fit(m,[r.start,r.target,r.end,...r.path,...prev.flatMap(l=>l.path)],50);
+  }catch(e){$('#rmap').textContent='The map could not load, but your score is saved.';}
 }
 
 const homeOf=r=>(r.j&&r.j.origin&&!r.home)?r.j.origin:r.start;   // walking home in a journey means back to its origin
@@ -757,22 +924,8 @@ function showResult(r){
     if(lost)gap+=(v.t-u.t)/1000;
     segs.push({u,v,lost});
   }
-  if(rm){rm.remove();rm=null;}
-  try{
-    rm=mkMap('rmap');
-    const pts=r.path.map(p=>[p.lat,p.lng]);
-    const J=S.journey,prev=(r.j&&J&&!r.home)?J.legs.slice(0,r.j.n-1):[];
-    prev.forEach(l=>{for(let i=1;i<l.path.length;i++){const u=l.path[i-1],v=l.path[i],lost=(v.t-u.t)>GAP_MS&&dist(u,v)>40;L.polyline([[u.lat,u.lng],[v.lat,v.lng]],lost?{color:'#5E6B68',weight:2,dashArray:'2 8',opacity:.6}:{color:'#8FB0A3',weight:3}).addTo(rm);}});
-    if(prev.length)pin(r.j.origin,'p-origin','Origin').addTo(rm);
-    segs.forEach(({u,v,lost})=>L.polyline([[u.lat,u.lng],[v.lat,v.lng]],lost?{color:'#5E6B68',weight:3,dashArray:'2 8'}:{color:'#2F5D4C',weight:4}).addTo(rm));
-    L.polyline([[r.end.lat,r.end.lng],[r.target.lat,r.target.lng]],{color:'#D4147A',weight:2,dashArray:'6 6'}).addTo(rm);
-    if(r.mode==='staged'&&r.zc&&!r.home)L.circle([r.zc.lat,r.zc.lng],{radius:r.zone,color:'#D4147A',weight:1,fillColor:'#D4147A',fillOpacity:.1,interactive:false}).addTo(rm);
-    pin(r.start,'p-start','Start').addTo(rm);
-    pin(r.target,'p-target',r.home?'Home':'Destination').addTo(rm);
-    pin(r.end,'p-end','You').addTo(rm);
-    rm.fitBounds(L.latLngBounds([[r.start.lat,r.start.lng],[r.target.lat,r.target.lng],[r.end.lat,r.end.lng],...pts,...prev.flatMap(l=>l.path.map(p=>[p.lat,p.lng]))]),{padding:[50,50]});
-  }catch(e){rm=null;$('#rmap').textContent='The map could not load, but your score is saved.';}
-  $('#rLine').innerHTML=(r.E<=ARRIVE_M?'<b>You arrived.</b> ':(r.reason==='timeout'?'<b>Time ran out.</b> ':''))
+  drawResult(r,segs);
+  $('#rLine').innerHTML=(r.stale?'<b>No current GPS: scored from your position '+r.stale+' min before.</b> ':'')+(r.reason==='arrived'||r.E<=CFG.arriveM?'<b>You arrived.</b> ':(r.reason==='timeout'?'<b>Time ran out.</b> ':''))
     +'Finished <b>'+km(r.E)+'</b> from '+(r.home?'home':'the destination')+' in '+fmt(r.used)
     +(r.mult<1?' (par '+fmt(r.par)+', time factor ×'+r.mult.toFixed(2)+')':'')+'.'
     +(gap>0?' Dotted lines are stretches the phone was not tracking, such as with the screen off.':'');
@@ -780,46 +933,42 @@ function showResult(r){
 
 /* ---------- home ---------- */
 function renderHome(){
+  renderOpts();
   $('#build').textContent='Build '+BUILD;
-  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.mode===S.mode));
+  renderMode();
   document.querySelectorAll('#guideSeg button').forEach(b=>b.classList.toggle('on',b.dataset.guide===S.guide));
   document.querySelectorAll('#labelSeg button').forEach(b=>b.classList.toggle('on',(b.dataset.labels==='1')===S.labels));
-  $('#cartoKey').value=S.cartoKey||'';
-  $('#labelNote').hidden=!(!S.labels&&!S.cartoKey);
-  $('#key').value=S.key||'';
+    $('#key').value=S.key||'';
   const J=S.journey,cont=!!(J&&J.legs.length&&!S.active);
   $('#contBox').hidden=!cont;
   if(cont)$('#contBtn').textContent='Continue journey · leg '+(J.legs.length+1)+' · '+km(dist(J.origin,J.legs[J.legs.length-1].end))+' from start';
-  $('#tiers').innerHTML=TIERS.map(t=>`<button class="tier" data-m="${t.m}"><b>${t.name} · ${km(t.m)}</b><span>up to ${maxFor(t.m)} pts · par ${Math.round(parFor(t.m)/60)} min</span></button>`).join('');
+  $('#tiers').innerHTML=TIERS.map(t=>`<button class="tier" data-m="${t.m}"><b>${t.name} · ${km(t.m)}</b><span>about ${maxFor(t.m)} pts · par ${Math.round(parFor(t.m)/60)} min</span></button>`).join('');
   document.querySelectorAll('.tier').forEach(b=>b.onclick=()=>begin(+b.dataset.m));
   const h=$('#hist');
   if(S.history.length){
     const total=S.history.reduce((n,r)=>n+r.score,0);
     h.hidden=false;
-    h.innerHTML=`<h2>Total ${total} pts over ${S.history.length} round${S.history.length>1?'s':''}</h2>`+S.history.slice(0,6).map(r=>`<div><span>${new Date(r.finishedAt).toLocaleDateString('en-AU',{day:'numeric',month:'short'})} · ${km(r.D)}${r.home?' · home':r.mode==='staged'?' · staged':''}${r.j&&r.j.n>1&&!r.home?' · leg '+r.j.n:''}</span><b>${r.score} / ${r.max}</b></div>`).join('');
+    h.innerHTML=`<h2>Total ${total} pts over ${S.history.length>=50?'your last ':''}${S.history.length} round${S.history.length>1?'s':''}</h2>`+S.history.slice(0,6).map(r=>`<div><span>${new Date(r.finishedAt).toLocaleDateString('en-AU',{day:'numeric',month:'short'})} · ${km(r.D)}${r.home?' · home':r.mode==='staged'?' · staged':''}${r.j&&r.j.n>1&&!r.home?' · leg '+r.j.n:''}</span><b>${r.score} / ${r.max}</b></div>`).join('');
   }else h.hidden=true;
 }
-$('#seg').onclick=e=>{const b=e.target.closest('button');if(b){S.mode=b.dataset.mode;save();renderHome();}};
+applyCfg();
 async function beginHome(r){
   askCompass();                                // from the tap
+  const back=document.querySelector('.screen.on').id;
   show('busy');$('#busyMsg').textContent='Finding your location…';
   try{
     const s=await getFix(),t=homeOf(r),D=dist(s,t);
     if(D<60)throw new Error('You are already within 60 m of where you started.');
-    const par=parFor(D);
-    S.active={mode:'staged',home:true,stage:2,frozen:{brg:bearing(s,t),d:D},zone:D,start:{lat:s.lat,lng:s.lng},target:{lat:t.lat,lng:t.lng},D,max:maxFor(D),par,limit:par*LIMIT_FACTOR,startedAt:Date.now(),path:[s],last:s};
-    S.journey=null;                            // walking home ends the journey
+    const{par,max}=await plan(s,t,D);
+    S.active={mode:'staged',home:true,stage:2,frozen:{brg:bearing(s,t),d:D},zone:D,start:{lat:s.lat,lng:s.lng},target:{lat:t.lat,lng:t.lng},D,max,par,limit:S.timed?par*CFG.limitFactor:1e9,startedAt:Date.now(),path:[s],last:s};
     save();enterGame();
   }catch(e){
-    show('result');
+    show(back);
     alert(e&&e.code===1?'Location is blocked. Allow it in Settings › Privacy › Location Services › Safari Websites.':(e.message||'Something went wrong.'));
   }
 }
 $('#homeBtn').onclick=()=>beginHome(lastResult);
-$('#labelSeg').onclick=e=>{const b=e.target.closest('button');if(b){S.labels=b.dataset.labels==='1';save();renderHome();}};
-$('#guideSeg').onclick=e=>{const b=e.target.closest('button');if(b){S.guide=b.dataset.guide;save();renderHome();}};
 $('#guideBtn').onclick=()=>{S.guide=GUIDES[(GUIDES.indexOf(S.guide)+1)%GUIDES.length];save();if(S.active)setStage(S.active.stage);};
-$('#cartoKey').oninput=e=>{S.cartoKey=e.target.value.trim();save();$('#labelNote').hidden=!(!S.labels&&!S.cartoKey);};
 $('#key').oninput=e=>{S.key=e.target.value.trim();save();};
 $('#quitBtn').onclick=()=>{
   if(!confirm('Abandon this round? It will not be scored.'))return;
@@ -846,6 +995,7 @@ $('#testKey').onclick=async()=>{
   testOn=true;
   const perm=askCompass();                 // must start from the tap (iOS motion permission)
   S.key=k;save();
+  panoAt(TEST_LOC).then(()=>walkEst(TEST_LOC,dest(TEST_LOC,0,300))).then(()=>{$('#err').textContent=estErr;}).catch(e=>{$('#err').textContent=e.message;});
   if(mapsKey&&mapsKey!==k){testFallback('Reload the page to test a different key.');return;}
   msg.textContent='Loading Street View…';
   try{
@@ -856,7 +1006,7 @@ $('#testKey').onclick=async()=>{
     box.hidden=false;
     tpano=new lib.StreetViewPanorama(box,{
       pano:r.data.location.pano,pov:{heading:heading||0,pitch:0},
-      disableDefaultUI:true,clickToGo:false,linksControl:false,addressControl:false,
+      disableDefaultUI:true,showRoadLabels:S.labels,clickToGo:false,linksControl:false,addressControl:false,
       fullscreenControl:false,motionTracking:false,motionTrackingControl:false,zoomControl:false,panControl:false
     });
     msg.textContent=compassOn?(heading==null?'Street View works. Waiting for compass data…':''):'Street View works, but the compass is off. Allow motion access to test the lock.';
